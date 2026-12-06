@@ -1,5 +1,6 @@
 import streamlit as st
 import math
+import pandas as pd
 
 # Standard race distances in kilometers
 RACES = {
@@ -153,3 +154,145 @@ else:
         )
 
     with res_col2:
+        st.metric(
+            label=f"Equivalent {race2_label}",
+            value=seconds_to_time(predicted_sec),
+            delta=f"{seconds_to_time(pace2_mi)} /mi  |  {seconds_to_time(pace2_km)} /km",
+            delta_color="normal"
+        )
+
+    # --- Lap & Split Calculator ---
+    st.divider()
+    st.subheader(f"⏱️ Lap & Split Calculator ({race2_label})")
+
+    s_col1, s_col2 = st.columns(2)
+    split_choice = s_col1.selectbox(
+        "Split Interval",
+        list(SPLIT_INTERVALS.keys()),
+        index=0
+    )
+    strategy_choice = s_col2.selectbox(
+        "Pacing Strategy",
+        [
+            "Even Splits",
+            "Negative Splits (Faster 2nd Half)",
+            "Positive Splits (Faster 1st Half)"
+        ],
+        index=0
+    )
+
+    if strategy_choice != "Even Splits":
+        shift_input = st.slider(
+            "Pacing Shift Intensity (%)",
+            min_value=1,
+            max_value=8,
+            value=3,
+            step=1,
+            help="Controls how aggressive the speed change is from start to finish (2–4% is typical for race day)."
+        )
+        shift_pct = shift_input / 100.0
+    else:
+        shift_pct = 0.0
+
+    interval_km = SPLIT_INTERVALS[split_choice]
+    total_laps = dist2_km / interval_km
+
+    # Halfway split comparison metrics
+    first_half_sec = calculate_strategy_split_time(0.0, dist2_km / 2.0, dist2_km, predicted_sec, strategy_choice, shift_pct)
+    second_half_sec = predicted_sec - first_half_sec
+
+    m_col1, m_col2, m_col3 = st.columns(3)
+    m_col1.metric("1st Half Split", seconds_to_time(first_half_sec))
+    m_col2.metric("2nd Half Split", seconds_to_time(second_half_sec))
+    m_col3.metric("Total Splits", f"{total_laps:.2f}")
+
+    # Generate cumulative split breakdown table & chart data
+    splits_table = []
+    chart_rows = []
+    num_full_splits = int(math.floor(dist2_km / interval_km + 1e-9))
+    cum_time_sec = 0.0
+    show_tenths = interval_km < 1.0
+
+    for i in range(1, num_full_splits + 1):
+        start_km = (i - 1) * interval_km
+        end_km = i * interval_km
+        split_sec = calculate_strategy_split_time(start_km, end_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
+        cum_time_sec += split_sec
+
+        if split_choice == "400m Track Lap":
+            dist_label = f"{int(round(end_km * 1000))}m"
+            short_label = f"Lap {i}"
+        elif split_choice == "1 Kilometer":
+            dist_label = f"{i} km"
+            short_label = f"{i} km"
+        else:
+            dist_label = f"{i} mi"
+            short_label = f"Mi {i}"
+
+        splits_table.append({
+            "Split #": str(i),
+            "Distance": dist_label,
+            "Split Time": seconds_to_time(split_sec, include_tenths=show_tenths),
+            "Cumulative Time": seconds_to_time(cum_time_sec)
+        })
+
+        chart_rows.append({
+            "Split": short_label,
+            "Split Duration (sec)": round(split_sec, 1)
+        })
+
+    # Add remainder split if the race doesn't divide evenly
+    start_rem_km = num_full_splits * interval_km
+    remainder_km = dist2_km - start_rem_km
+    if remainder_km > 0.005:
+        rem_time_sec = calculate_strategy_split_time(start_rem_km, dist2_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
+        if split_choice == "400m Track Lap":
+            rem_dist_label = f"{int(round(dist2_km * 1000))}m (Finish)"
+        elif split_choice == "1 Kilometer":
+            rem_dist_label = f"{dist2_km:.2f} km (Finish)"
+        else:
+            rem_dist_label = f"{dist2_km * 0.621371:.2f} mi (Finish)"
+
+        splits_table.append({
+            "Split #": "Final",
+            "Distance": rem_dist_label,
+            "Split Time": seconds_to_time(rem_time_sec, include_tenths=True),
+            "Cumulative Time": seconds_to_time(predicted_sec)
+        })
+
+    # --- Visual Split Bar Chart ---
+    if chart_rows:
+        st.write(f"**📈 Split Time Progression ({strategy_choice})**")
+        chart_df = pd.DataFrame(chart_rows)
+        st.bar_chart(
+            chart_df,
+            x="Split",
+            y="Split Duration (sec)",
+            color="#FF4B4B"
+        )
+        if remainder_km > 0.005:
+            st.caption("Note: The chart displays full laps/miles so the pace curve stays to scale; see the table below for the final partial split.")
+
+    with st.expander("View Full Lap-by-Lap Pacing Chart", expanded=True):
+        st.dataframe(splits_table, use_container_width=True, hide_index=True)
+
+    # --- Full Equivalency Table Across All Standard Distances ---
+    st.divider()
+    st.subheader("📋 Full Distance Breakdown")
+    st.caption("Your equivalent times and paces across all standard race distances:")
+
+    table_data = []
+    for name, dist in RACES.items():
+        if dist is not None:
+            eq_sec = time1_sec * ((dist / dist1_km) ** fatigue_factor)
+            eq_pace_mi = eq_sec / (dist * 0.621371)
+            eq_pace_km = eq_sec / dist
+            table_data.append({
+                "Race": name,
+                "Distance": f"{dist:.2f} km",
+                "Equivalent Time": seconds_to_time(eq_sec),
+                "Pace (/mi)": seconds_to_time(eq_pace_mi),
+                "Pace (/km)": seconds_to_time(eq_pace_km)
+            })
+
+    st.dataframe(table_data, use_container_width=True, hide_index=True)
