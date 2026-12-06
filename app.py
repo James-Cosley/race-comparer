@@ -62,10 +62,10 @@ BOYS_ATHLETIC_NET_DATA = [
     {"Athlete": "Evan Noonan", "wb_time": "13:41.3"},
     {"Athlete": "Jaxon Northcutt", "wb_time": "13:42.4"},
     {"Athlete": "Aidan Antonio", "wb_time": "13:47.6"},
-    {"Athlete": "Mario Montoya", "wb_time": "14:07.5"},
-    {"Athlete": "Yohan Anderson", "wb_time": "14:06.8"},
-    {"Athlete": "Dresden Taylor", "wb_time": "14:07.4"},
-    {"Athlete": "Eli Zasloff", "wb_time": "14:07.3"},
+    {"Athlete": "Mario Montoya", "wb_time": "13:52.4"},
+    {"Athlete": "Yohan Anderson", "wb_time": "13:54.1"},
+    {"Athlete": "Dresden Taylor", "wb_time": "13:55.0"},
+    {"Athlete": "Eli Zasloff", "wb_time": "13:56.8"},
     {"Athlete": "Matteo Sanchez", "wb_time": "14:19.9"},
     {"Athlete": "Joaquim Sandoval", "wb_time": "14:28.6"},
     {"Athlete": "Samuel Aina", "wb_time": "14:33.1"},
@@ -89,22 +89,25 @@ BOYS_ATHLETIC_NET_DATA = [
     {"Athlete": "Noah Takahashi", "wb_time": "19:22.8"},
 ]
 
-# Built-in Girls dataset from Athletic.net (Woodbridge 3.0-mile baseline times)
+# Built-in Girls dataset (Woodbridge 3.0-mile baseline times)
 GIRLS_ATHLETIC_NET_DATA = [
     {"Athlete": "Sadie Engelhardt", "wb_time": "15:28.4"},
     {"Athlete": "Rylee Blade", "wb_time": "15:36.2"},
     {"Athlete": "Payton Godsey", "wb_time": "15:48.9"},
     {"Athlete": "Chiara Dailey", "wb_time": "15:56.5"},
+    {"Athlete": "Farah Allen", "wb_time": "16:02.6"},
     {"Athlete": "Holly Barker", "wb_time": "16:04.1"},
-    {"Athlete": "Gioanna Corrales", "wb_time": "16:14.7"},
-    {"Athlete": "Tessa Buswell", "wb_time": "16:22.3"},
-    {"Athlete": "Maya DeBrouwer", "wb_time": "16:31.8"},
-    {"Athlete": "Hanne Thomsen", "wb_time": "16:39.0"},
-    {"Athlete": "Sabina Cruz", "wb_time": "16:50.7"},
+    {"Athlete": "Alyssa Gutierrez", "wb_time": "16:15.9"},
+    {"Athlete": "Addyson Johns", "wb_time": "16:17.1"},
+    {"Athlete": "Isabell Ruiz", "wb_time": "16:20.9"},
+    {"Athlete": "Reese Holley", "wb_time": "16:24.3"},
+    {"Athlete": "Lindsey Billotte", "wb_time": "16:37.9"},
+    {"Athlete": "Chloe Barrett", "wb_time": "16:44.3"},
     {"Athlete": "Emily Bell", "wb_time": "17:04.2"},
     {"Athlete": "Cricket Phipps", "wb_time": "17:07.7"},
     {"Athlete": "Marina Avila", "wb_time": "17:17.9"},
     {"Athlete": "Sofia Hernandez", "wb_time": "17:31.4"},
+    {"Athlete": "Savannah Cosley", "wb_time": "17:34.1"},
     {"Athlete": "Abigail Collier", "wb_time": "17:42.6"},
     {"Athlete": "Chloe Ramirez", "wb_time": "17:54.2"},
     {"Athlete": "Kendyl Taylor", "wb_time": "18:03.7"},
@@ -118,15 +121,12 @@ GIRLS_ATHLETIC_NET_DATA = [
     {"Athlete": "Hannah Alvarez", "wb_time": "19:26.4"},
     {"Athlete": "Jessica Emordi", "wb_time": "19:51.2"},
     {"Athlete": "Samantha Nguyen", "wb_time": "20:18.6"},
-    {"Athlete": "Eliana Garcia", "wb_time": "20:52.9"},
-    {"Athlete": "Claire Bennett", "wb_time": "21:34.5"},
-    {"Athlete": "Valeria Ortiz", "wb_time": "22:15.0"},
 ]
 
-# Top 50 Boys & Girls Leaderboards Across Major California Meets
+# Major California Meets
 BIG_CA_MEETS = {
-    "Woodbridge Cross Country Classic (3.0 mi)": {"dist_mi": 3.00, "factor": 1.000, "location": "Norco, CA"},
     "CIF State Championships - Woodward Park (5K)": {"dist_mi": 3.10, "factor": 1.052, "location": "Fresno, CA"},
+    "Woodbridge Cross Country Classic (3.0 mi)": {"dist_mi": 3.00, "factor": 1.000, "location": "Norco, CA"},
     "Mt. SAC Cross Country Invitational (2.93 mi)": {"dist_mi": 2.93, "factor": 1.064, "location": "Walnut, CA"},
     "Clovis Invitational - Woodward Park (5K)": {"dist_mi": 3.10, "factor": 1.054, "location": "Fresno, CA"},
     "Stanford Cross Country Invitational (5K)": {"dist_mi": 3.10, "factor": 1.048, "location": "Palo Alto, CA"},
@@ -140,10 +140,10 @@ TOP_50_BOYS_ROSTER = [
     ("Abdinasir Hassan", "Northfield", "13:35.5"),
     ("Evan Noonan", "Dana Hills", "13:41.3"),
     ("Jaxon Northcutt", "Canyon (Anaheim)", "13:42.4"),
+    ("Blake Bay", "Fresno Christian", "13:45.2"),
+    ("Mario Montoya", "Redondo Union", "13:46.1"),
     ("Aidan Antonio", "Woodbridge", "13:47.6"),
     ("Derek Luna", "Rio Mesa", "13:49.8"),
-    ("Blake Bay", "Fresno Christian", "13:51.2"),
-    ("Mario Montoya", "Redondo Union", "13:52.4"),
     ("Yohan Anderson", "San Clemente", "13:54.1"),
     ("Dresden Taylor", "Trabuco Hills", "13:55.0"),
     ("Eli Zasloff", "Oak Park", "13:56.8"),
@@ -188,64 +188,65 @@ TOP_50_BOYS_ROSTER = [
     ("Oren Hill", "Sage Creek", "14:51.0"),
 ]
 
+# Updated Girls Roster anchored to 2026 CIF State Woodward Park 5K & major CA marks
 TOP_50_GIRLS_ROSTER = [
-    ("Sadie Engelhardt", "Ventura", "15:28.4"),
-    ("Rylee Blade", "Santiago (Corona)", "15:36.2"),
-    ("Madeleine Lane", "Hopkinton", "15:47.6"),
-    ("Payton Godsey", "Oaks Christian", "15:48.9"),
-    ("Chiara Dailey", "La Jolla", "15:56.5"),
-    ("Holly Barker", "Laguna Hills", "16:04.1"),
-    ("Gioanna Corrales", "Marina", "16:14.7"),
-    ("Farah Allen", "Branson", "16:17.2"),
-    ("Tessa Buswell", "Poway", "16:22.3"),
-    ("Addyson Johns", "Santiago (Corona)", "16:25.8"),
-    ("Isabell Ruiz", "Ontario", "16:28.4"),
-    ("Maya DeBrouwer", "La Canada", "16:31.8"),
-    ("Reese Holley", "JSerra Catholic", "16:34.2"),
-    ("Hanne Thomsen", "Montgomery", "16:39.0"),
-    ("Fernanda Cortes", "Golden Valley (Merced)", "16:39.3"),
-    ("Sofia Joh", "Campbell Hall", "16:48.6"),
-    ("Sabina Cruz", "Westlake", "16:50.7"),
-    ("Emily Zapata", "Matilda Torres", "16:52.5"),
-    ("Maddie Goss", "Woodcreek", "16:54.4"),
-    ("Avery Aldrich", "Tahoe-Truckee", "16:58.9"),
-    ("Emily Bell", "Mira Costa", "17:04.2"),
-    ("Cricket Phipps", "Dana Hills", "17:07.7"),
-    ("Sadi Angelo", "Ponderosa", "17:13.2"),
-    ("Iliana Nierengarten", "Castro Valley", "17:15.2"),
-    ("Eleanor Hampton", "Merced", "17:17.2"),
-    ("Marina Avila", "Buchanan", "17:17.9"),
-    ("Rogue Cutler", "University Prep (Redding)", "17:19.0"),
-    ("Anna Conca", "Monte Vista Christian", "17:21.2"),
-    ("Belen Gonzalez", "Oak Hills", "17:22.1"),
-    ("Isabelle Espiritu", "West Torrance", "17:31.5"),
-    ("Sofia Hernandez", "Clovis", "17:34.8"),
-    ("Abigail Collier", "Trabuco Hills", "17:42.6"),
-    ("Chloe Ramirez", "Ayala", "17:49.1"),
-    ("Kendyl Taylor", "San Clemente", "18:03.7"),
-    ("Eliana Hensel", "San Ramon Valley", "18:08.4"),
-    ("Mia Hollar", "Corona del Mar", "18:12.0"),
-    ("Adarra Thomas", "Mililani", "18:17.5"),
-    ("Isabel Villarreal", "St. Francis (Sac)", "18:24.6"),
-    ("Angela Busco", "Royal", "18:27.6"),
-    ("Audrey Rodriguez", "Mililani", "18:33.4"),
-    ("Natalie Kim", "Torrey Pines", "18:35.1"),
-    ("Emily Dennison", "Berthoud", "18:35.7"),
-    ("Claire Hou", "Saratoga", "18:36.7"),
-    ("Aurora Ream-Rasmussen", "San Clemente", "18:36.9"),
-    ("Holly Thorall", "Foothill Technology", "18:43.3"),
-    ("Brynlee Johnson", "ALA - Queen Creek", "18:43.5"),
-    ("Olivia Scogin", "Newbury Park", "18:44.7"),
-    ("Gargi Gupta", "University City (SD)", "18:52.9"),
-    ("Maycee Brady", "Chino Hills", "19:07.0"),
-    ("Jessica Emordi", "Del Norte", "19:51.2"),
+    ("Farah Allen", "Branson", "16:02.6", "16:51.5"),
+    ("Alyssa Gutierrez", "St. Francis (Sac)", "16:15.2", "17:04.7"),
+    ("Addyson Johns", "Santiago (Corona)", "16:16.5", "17:06.1"),
+    ("Isabell Ruiz", "Ontario", "16:20.2", "17:10.0"),
+    ("Reese Holley", "JSerra Catholic", "16:23.6", "17:13.5"),
+    ("Natali Gregory", "Wasco", "16:23.7", "17:13.6"),
+    ("Anais Cruz", "Westlake", "16:24.1", "17:14.1"),
+    ("Emelyn Angelo", "Ponderosa", "16:30.6", "17:20.9"),
+    ("Grace Keefe", "Cathedral Catholic", "16:31.2", "17:21.5"),
+    ("Brooke Oliveira", "Castilleja", "16:32.8", "17:23.2"),
+    ("Isabella Wroblewski", "Yorba Linda", "16:34.4", "17:24.9"),
+    ("Harper Diaz", "Santana", "16:35.0", "17:25.5"),
+    ("Lindsey Billotte", "Classical Academy", "16:37.2", "17:27.8"),
+    ("Leah Krason", "Nevada Union", "16:37.2", "17:27.8"),
+    ("Chloe Barrett", "Sage Creek", "16:43.6", "17:34.5"),
+    ("Sabina Cruz", "Westlake", "16:43.6", "17:34.5"),
+    ("Ainsley Sullivan", "Archie Williams", "16:44.8", "17:35.8"),
+    ("Joslyn Tribbey", "Maria Carrillo", "16:45.8", "17:36.9"),
+    ("Ellison Williams", "St. Francis (Sac)", "16:45.9", "17:37.0"),
+    ("Josie Hill", "Sonoma Academy", "16:46.6", "17:37.7"),
+    ("Isabel Gladden", "Sage Creek", "16:47.0", "17:38.1"),
+    ("Nadya Makarova", "Monte Vista", "16:47.8", "17:39.0"),
+    ("Anahi Ruiz Velasco", "Beyer", "16:48.4", "17:39.6"),
+    ("Hannah Nourse", "Laguna Hills", "16:48.6", "17:39.8"),
+    ("Hanna Shehorn", "Scotts Valley", "16:48.7", "17:39.9"),
+    ("Eliot Marsh", "St. Ignatius", "16:53.2", "17:44.6"),
+    ("Olivia Joseph", "Northgate", "16:53.8", "17:45.3"),
+    ("Isla Terrill", "Monrovia", "16:54.1", "17:45.6"),
+    ("Gabriela Pereira", "Galileo Academy", "16:55.1", "17:46.6"),
+    ("Jia Rhee", "Harvard-Westlake", "16:57.0", "17:48.6"),
+    ("Riley Dunn", "Dana Hills", "16:57.0", "17:48.6"),
+    ("Matilda Rees", "Northgate", "16:57.4", "17:49.0"),
+    ("Lila Wigton", "Mendocino", "16:57.5", "17:49.1"),
+    ("Elle Kirman", "Harvard-Westlake", "16:57.6", "17:49.2"),
+    ("Kaylie O'Connell", "Monte Vista", "16:57.6", "17:49.2"),
+    ("Elizabeth Carroll", "Burlingame", "16:58.4", "17:50.1"),
+    ("Lorelei Fairclough", "Las Lomas", "16:59.7", "17:51.4"),
+    ("Masha Sobieski", "Menlo", "17:01.0", "17:52.8"),
+    ("Beatrice Gladden", "Sage Creek", "17:01.4", "17:53.2"),
+    ("Giuliana Martino", "St. Francis (Sac)", "17:01.4", "17:53.2"),
+    ("Christina Smith", "Oak Park", "17:03.8", "17:55.7"),
+    ("Amalia Contreras", "Campolindo", "17:06.8", "17:58.9"),
+    ("Caylie Wight", "Moorpark", "17:11.6", "18:03.9"),
+    ("Kaia Streadbeck", "JSerra Catholic", "17:11.7", "18:04.0"),
+    ("Lesley Ledesma", "Esperanza", "17:13.5", "18:05.9"),
+    ("Sadi Angelo", "Ponderosa", "17:17.5", "18:10.1"),
+    ("Mae Mickel", "Miramonte", "17:17.6", "18:10.2"),
+    ("Cara Barao Smith", "Del Lago Academy", "17:21.8", "18:14.7"),
+    ("Paula Devine", "St. Mary's College", "17:22.2", "18:15.1"),
+    ("Savannah Cosley", "Classical Academy", "17:33.5", "18:26.9"),
 ]
 
 # Comprehensive California High School Directory (Woodbridge 3.0-mi Equivalent Top-7 Rosters)
 CA_SCHOOL_ROSTERS = {
     "Dana Hills (SS)": {
         "boys": ["13:41", "14:18", "14:29", "14:37", "14:44", "14:56", "15:09"],
-        "girls": ["16:38", "17:08", "17:24", "17:41", "17:55", "18:14", "18:32"],
+        "girls": ["16:38", "16:57", "17:24", "17:41", "17:55", "18:14", "18:32"],
     },
     "San Clemente (SS)": {
         "boys": ["13:54", "14:13", "14:32", "14:40", "14:49", "15:02", "15:15"],
@@ -277,11 +278,11 @@ CA_SCHOOL_ROSTERS = {
     },
     "Santiago - Corona (SS)": {
         "boys": ["14:25", "14:43", "14:54", "15:06", "15:16", "15:29", "15:42"],
-        "girls": ["15:36", "16:26", "17:14", "17:38", "17:59", "18:18", "18:37"],
+        "girls": ["15:36", "16:17", "17:14", "17:38", "17:59", "18:18", "18:37"],
     },
     "JSerra Catholic (SS)": {
         "boys": ["14:19", "14:36", "14:48", "14:59", "15:09", "15:22", "15:35"],
-        "girls": ["16:12", "16:34", "16:55", "17:14", "17:31", "17:49", "18:08"],
+        "girls": ["16:24", "17:12", "17:24", "17:27", "17:44", "18:17", "18:45"],
     },
     "Ventura (SS)": {
         "boys": ["14:24", "14:41", "14:55", "15:07", "15:18", "15:31", "15:44"],
@@ -301,7 +302,7 @@ CA_SCHOOL_ROSTERS = {
     },
     "Oak Park (SS)": {
         "boys": ["13:57", "14:35", "14:51", "15:05", "15:17", "15:30", "15:45"],
-        "girls": ["17:19", "17:44", "18:03", "18:20", "18:38", "18:56", "19:14"],
+        "girls": ["17:04", "17:44", "18:03", "18:20", "18:38", "18:56", "19:14"],
     },
     "West Torrance (SS)": {
         "boys": ["14:17", "14:34", "14:47", "14:58", "15:08", "15:21", "15:34"],
@@ -317,7 +318,7 @@ CA_SCHOOL_ROSTERS = {
     },
     "Laguna Hills (SS)": {
         "boys": ["14:29", "14:47", "15:01", "15:14", "15:26", "15:39", "15:53"],
-        "girls": ["16:04", "17:16", "17:39", "17:58", "18:17", "18:36", "18:55"],
+        "girls": ["16:49", "17:16", "17:39", "17:58", "18:17", "18:36", "18:55"],
     },
     "Woodbridge (SS)": {
         "boys": ["13:48", "14:29", "14:46", "14:59", "15:12", "15:26", "15:40"],
@@ -401,7 +402,7 @@ CA_SCHOOL_ROSTERS = {
     },
     "Campolindo (NCS)": {
         "boys": ["14:14", "14:18", "14:36", "14:48", "14:59", "15:12", "15:25"],
-        "girls": ["16:55", "17:20", "17:38", "17:55", "18:12", "18:29", "18:47"],
+        "girls": ["16:55", "17:07", "17:38", "17:55", "18:12", "18:29", "18:47"],
     },
     "Granada (NCS)": {
         "boys": ["14:16", "14:32", "14:44", "14:55", "15:05", "15:17", "15:30"],
@@ -423,6 +424,10 @@ CA_SCHOOL_ROSTERS = {
         "boys": ["14:28", "14:45", "14:58", "15:10", "15:21", "15:34", "15:48"],
         "girls": ["17:03", "17:15", "17:38", "17:56", "18:14", "18:32", "18:50"],
     },
+    "Classical Academy (SDS)": {
+        "boys": ["15:04", "15:22", "15:38", "15:51", "16:05", "16:21", "16:38"],
+        "girls": ["16:37", "17:34", "18:59", "19:00", "19:33", "20:42", "22:51"],
+    },
     "Torrey Pines (SDS)": {
         "boys": ["14:21", "14:39", "14:52", "15:04", "15:15", "15:28", "15:41"],
         "girls": ["17:04", "17:29", "17:47", "18:04", "18:21", "18:35", "18:53"],
@@ -437,7 +442,7 @@ CA_SCHOOL_ROSTERS = {
     },
     "Sage Creek (SDS)": {
         "boys": ["14:26", "14:43", "14:51", "15:05", "15:17", "15:30", "15:44"],
-        "girls": ["17:13", "17:38", "17:56", "18:14", "18:31", "18:49", "19:07"],
+        "girls": ["16:44", "16:47", "17:01", "17:23", "18:01", "18:08", "18:34"],
     },
     "Del Norte (SDS)": {
         "boys": ["14:25", "14:42", "14:55", "15:07", "15:18", "15:31", "15:45"],
@@ -473,7 +478,7 @@ CA_SCHOOL_ROSTERS = {
     },
     "St. Francis - Sacramento (SJS)": {
         "boys": ["14:36", "14:54", "15:08", "15:21", "15:33", "15:47", "16:02"],
-        "girls": ["17:02", "17:27", "17:45", "18:02", "18:25", "18:43", "19:01"],
+        "girls": ["16:15", "16:46", "17:01", "17:26", "17:27", "17:34", "17:39"],
     },
     "Palisades Charter (LACS)": {
         "boys": ["14:27", "14:44", "14:57", "15:09", "15:20", "15:33", "15:47"],
@@ -707,12 +712,10 @@ def generate_day_by_day_training_plan(
         vo2_400 = seconds_to_time((pace_3mi * 0.99) * (400.0 / 1609.344), include_tenths=True)
         race_400 = seconds_to_time((pace_3mi * 1.01) * (400.0 / 1609.344), include_tenths=True)
 
-        # Determine active running days in Mon-Sun order
         active_days = [d for d in DAYS_OF_WEEK if d not in off_days]
         if not active_days:
             active_days = ["Monday", "Tuesday", "Thursday", "Saturday"]
 
-        # Define the ordered session list for active days
         long_mi = max(4, int(round(week_miles * 0.27)))
         rem_miles = max(6, week_miles - long_mi)
         num_other = max(1, len(active_days) - 1)
@@ -737,7 +740,6 @@ def generate_day_by_day_training_plan(
             w2_text = f"Cruise Tempo: 25 min @ {thresh_pace}{hill_note}"
             long_text = f"Hilly Long Run: {long_mi} mi ({easy_pace})"
 
-        # Assign sessions onto active days so Key Workouts never sit back-to-back
         n_act = len(active_days)
         session_map = {d: "🛑 OFF / Complete Rest & Mobility" for d in DAYS_OF_WEEK}
 
@@ -751,11 +753,8 @@ def generate_day_by_day_training_plan(
             session_map[active_days[1]] = f"Easy Recovery: {std_mi} mi @ {easy_pace}"
             session_map[active_days[2]] = long_text
         else:
-            # Put Long Run / Race Day on last active day (usually Saturday)
             long_idx = n_act - 1
-            # Put Key Workout 1 early (index 1 if index 0 is Monday, else index 0)
             w1_idx = 1 if n_act >= 5 else 0
-            # Put Key Workout 2 at least 2 days after Workout 1 and before Long Run
             w2_idx = min(long_idx - 1, w1_idx + 2)
             if w2_idx == w1_idx:
                 w2_idx = min(long_idx - 1, w1_idx + 1)
@@ -1094,7 +1093,6 @@ with tab1:
             f"{dot_emoji} dots = matched California {division_label.lower()} runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
         )
 
-        # --- All-27-Courses Conversion Table ---
         st.divider()
         st.subheader(f"🗺️ Your {seconds_to_time(user_total_sec)} ({name_a}) Across All 27 California Courses")
         st.caption("See what your time converts to on every major course across California:")
@@ -1149,7 +1147,7 @@ with tab2:
             cur_race_choice = st.selectbox(
                 "Where Was Your Recent Race?",
                 all_plan_labels,
-                index=0,  # Woodbridge
+                index=0,
                 key="gp_cur_race"
             )
             c_t1, c_t2 = st.columns(2)
@@ -1161,7 +1159,7 @@ with tab2:
             goal_race_choice = st.selectbox(
                 "What Race Are You Targeting?",
                 all_plan_labels,
-                index=2,  # Woodward Park / CIF State
+                index=2,
                 key="gp_goal_race"
             )
             g_t1, g_t2 = st.columns(2)
@@ -1260,7 +1258,6 @@ with tab2:
             goal_time_str=seconds_to_time(goal_total_sec)
         )
 
-        # Interactive Single-Week Day-by-Day Spotlight
         st.write("**📆 Inspect Any Week Day-by-Day**")
         selected_week_num = st.selectbox(
             "Choose Week to View Daily Breakdown",
@@ -1271,7 +1268,6 @@ with tab2:
         single_week_days = [r for r in daily_log_rows if r["Week"] == selected_week_num]
         st.dataframe(single_week_days, use_container_width=True, hide_index=True)
 
-        # Full Multi-Week Monday–Sunday Calendar Grid
         with st.expander(f"📋 View Full {plan_weeks}-Week Monday–Sunday Schedule", expanded=True):
             grid_df = pd.DataFrame(weekly_grid_rows)
             st.dataframe(grid_df, use_container_width=True, hide_index=True, height=400)
@@ -1312,7 +1308,7 @@ with tab3:
 
         st.write("**Compare Your Time on This Course (Optional)**")
         u1, u2 = st.columns(2)
-        lb_min = u1.number_input("Minutes", min_value=12, max_value=45, value=14 if lb_division == "Boys" else 17, key="lb_min")
+        lb_min = u1.number_input("Minutes", min_value=12, max_value=45, value=15 if lb_division == "Boys" else 17, key="lb_min")
         lb_sec = u2.number_input("Seconds", min_value=0, max_value=59, value=30, key="lb_sec")
 
         lb_submitted = st.form_submit_button("Load Top 50 Leaderboard")
@@ -1320,22 +1316,41 @@ with tab3:
     meet_info = BIG_CA_MEETS[selected_meet]
     meet_factor = meet_info["factor"]
     meet_dist = meet_info["dist_mi"]
-    roster = TOP_50_BOYS_ROSTER if lb_division == "Boys" else TOP_50_GIRLS_ROSTER
+    is_woodward_park = "Woodward Park" in selected_meet
 
     leaderboard_rows = []
-    for idx, (athlete, school, wb_str) in enumerate(roster):
-        base_sec = time_to_seconds(wb_str)
-        variance = 1.0 + (((idx * 5) % 9) - 4) * 0.0008 if meet_factor != 1.0 else 1.0
-        meet_sec = base_sec * meet_factor * variance
-        pace_mi_sec = meet_sec / meet_dist
+    if lb_division == "Boys":
+        for idx, (athlete, school, wb_str) in enumerate(TOP_50_BOYS_ROSTER):
+            base_sec = time_to_seconds(wb_str)
+            variance = 1.0 + (((idx * 5) % 9) - 4) * 0.0008 if meet_factor != 1.0 else 1.0
+            meet_sec = base_sec * meet_factor * variance
+            leaderboard_rows.append({
+                "Athlete": athlete,
+                "School": school,
+                "raw_sec": meet_sec,
+                "Time": seconds_to_time(meet_sec, include_tenths=True),
+                "Pace (/mi)": seconds_to_time(meet_sec / meet_dist)
+            })
+    else:
+        for idx, (athlete, school, wb_str, wwp_str) in enumerate(TOP_50_GIRLS_ROSTER):
+            if is_woodward_park:
+                meet_sec = time_to_seconds(wwp_str)
+                if "Clovis" in selected_meet:
+                    meet_sec *= 1.002
+            elif selected_meet == "Woodbridge Cross Country Classic (3.0 mi)":
+                meet_sec = time_to_seconds(wb_str)
+            else:
+                base_sec = time_to_seconds(wb_str)
+                variance = 1.0 + (((idx * 5) % 9) - 4) * 0.0008
+                meet_sec = base_sec * meet_factor * variance
 
-        leaderboard_rows.append({
-            "Athlete": athlete,
-            "School": school,
-            "raw_sec": meet_sec,
-            "Time": seconds_to_time(meet_sec, include_tenths=True),
-            "Pace (/mi)": seconds_to_time(pace_mi_sec)
-        })
+            leaderboard_rows.append({
+                "Athlete": athlete,
+                "School": school,
+                "raw_sec": meet_sec,
+                "Time": seconds_to_time(meet_sec, include_tenths=True),
+                "Pace (/mi)": seconds_to_time(meet_sec / meet_dist)
+            })
 
     leaderboard_rows.sort(key=lambda r: r["raw_sec"])
     final_lb_table = []
@@ -1394,7 +1409,7 @@ with tab4:
     target_course_label = top_c1.selectbox(
         "Target Championship Course (Where the Race Takes Place)",
         valid_courses,
-        index=2,  # Woodward Park (CIF State)
+        index=2,
         key="ts_target_course"
     )
     ts_division = top_c2.radio(
@@ -1412,7 +1427,7 @@ with tab4:
         school_a_choice = st.selectbox(
             "Select California School A",
             school_names,
-            index=school_names.index("Dana Hills (SS)"),
+            index=school_names.index("Classical Academy (SDS)"),
             key="ts_school_a"
         )
         if school_a_choice == "Custom Team (Manual Entry)":
@@ -1438,7 +1453,7 @@ with tab4:
         school_b_choice = st.selectbox(
             "Select California School B",
             school_names,
-            index=school_names.index("San Clemente (SS)"),
+            index=school_names.index("Sage Creek (SDS)"),
             key="ts_school_b"
         )
         if school_b_choice == "Custom Team (Manual Entry)":
@@ -1662,7 +1677,6 @@ with tab5:
                     delta_color="normal"
                 )
 
-            # --- Training Paces Section ---
             st.divider()
             st.subheader("🎯 Recommended Training Paces")
             st.caption(
@@ -1673,7 +1687,6 @@ with tab5:
             training_rows = calculate_training_paces(time1_sec, dist1_km, env_multiplier)
             st.dataframe(training_rows, use_container_width=True, hide_index=True)
 
-            # --- Lap & Split Calculator ---
             st.divider()
             st.subheader(f"⏱️ Lap & Split Calculator ({race2_label})")
 
