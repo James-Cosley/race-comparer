@@ -276,17 +276,20 @@ else:
     with st.expander("View Full Lap-by-Lap Pacing Chart", expanded=True):
         st.dataframe(splits_table, use_container_width=True, hide_index=True)
 
-    # --- Full Equivalency Table Across All Standard Distances ---
+    # --- Full Equivalency Table & Pace Comparison Chart ---
     st.divider()
     st.subheader("📋 Full Distance Breakdown")
     st.caption("Your equivalent times and paces across all standard race distances:")
 
     table_data = []
+    pace_chart_rows = []
+
     for name, dist in RACES.items():
         if dist is not None:
             eq_sec = time1_sec * ((dist / dist1_km) ** fatigue_factor)
             eq_pace_mi = eq_sec / (dist * 0.621371)
             eq_pace_km = eq_sec / dist
+
             table_data.append({
                 "Race": name,
                 "Distance": f"{dist:.2f} km",
@@ -294,5 +297,20 @@ else:
                 "Pace (/mi)": seconds_to_time(eq_pace_mi),
                 "Pace (/km)": seconds_to_time(eq_pace_km)
             })
+
+            pace_chart_rows.append({
+                "Race": name,
+                "Pace (min/mi)": round(eq_pace_mi / 60.0, 2),
+                "Pace (min/km)": round(eq_pace_km / 60.0, 2)
+            })
+
+    st.write("**📊 Equivalent Pace Comparison (Decimal Minutes)**")
+    pace_chart_df = pd.DataFrame(pace_chart_rows)
+    st.bar_chart(
+        pace_chart_df,
+        x="Race",
+        y=["Pace (min/mi)", "Pace (min/km)"],
+        stack=False
+    )
 
     st.dataframe(table_data, use_container_width=True, hide_index=True)
