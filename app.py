@@ -243,6 +243,8 @@ def time_to_seconds(time_str: str) -> float:
     """Converts 'MM:SS', 'MM:SS.s', or 'HH:MM:SS' string into total seconds."""
     try:
         clean = str(time_str).strip()
+        if not clean:
+            return 0.0
         parts = [float(p) for p in clean.split(":")]
         if len(parts) == 2:
             return parts[0] * 60 + parts[1]
@@ -337,13 +339,22 @@ def fit_linear_regression(x_vals: list[float], y_vals: list[float]) -> tuple[flo
     intercept = mean_y - slope * mean_x
     return slope, intercept
 
-def calculate_training_paces(time_sec: float, dist_km: float) -> list[dict]:
+def calculate_weather_altitude_multiplier(temp_f: int, altitude_ft: int) -> float:
+    """
+    Calculates performance slowdown multiplier for heat (>60°F) and altitude (>2,000 ft).
+    Returns 1.000 under cool sea-level conditions.
+    """
+    heat_penalty = max(0.0, (temp_f - 60) * 0.0014)
+    alt_penalty = max(0.0, ((altitude_ft - 2000) / 1000.0) * 0.0085)
+    return 1.0 + heat_penalty + alt_penalty
+
+def calculate_training_paces(time_sec: float, dist_km: float, env_multiplier: float = 1.0) -> list[dict]:
     """
     Calculates recommended Easy, Tempo, Threshold, and VO2 Max Interval training paces
     (per mile and per 400m track lap) anchored to the runner's equivalent 5K effort.
     """
     eq_5k_sec = time_sec * ((5.0 / dist_km) ** FATIGUE_FACTOR)
-    pace_5k_mi = eq_5k_sec / 3.10686
+    pace_5k_mi = (eq_5k_sec / 3.10686) * env_multiplier
 
     zones = [
         {
@@ -460,11 +471,13 @@ st.markdown(
     /* Rounded Tabs */
     button[data-baseweb="tab"] {
         border-radius: 14px 14px 0 0 !important;
-        padding: 0.5rem 1rem !important;
+        padding: 0.5rem 0.9rem !important;
     }
 
-    /* Rounded Primary Calculate Buttons */
-    div.stButton > button, div[data-testid="stFormSubmitButton"] > button {
+    /* Rounded Primary Calculate & Download Buttons */
+    div.stButton > button,
+    div[data-testid="stFormSubmitButton"] > button,
+    div[data-testid="stDownloadButton"] > button {
         background: linear-gradient(90deg, #1D4ED8 0%, #2563EB 100%);
         color: #FFFFFF;
         border: 1px solid #3B82F6;
@@ -474,7 +487,9 @@ st.markdown(
         width: 100%;
         transition: all 0.2s ease;
     }
-    div.stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover {
+    div.stButton > button:hover,
+    div[data-testid="stFormSubmitButton"] > button:hover,
+    div[data-testid="stDownloadButton"] > button:hover {
         background: linear-gradient(90deg, #2563EB 0%, #3B82F6 100%);
         border-color: #60A5FA;
         box-shadow: 0 0 14px rgba(59, 130, 246, 0.5);
@@ -491,19 +506,20 @@ st.markdown(
 
 st.title("🏃 Running Race Equivalency Comparer")
 
-tab1, tab2, tab3 = st.tabs([
-    "🏔️ California XC Course Comparer",
-    "🏆 Top 50 CA Leaderboards",
-    "📏 Distance, Splits & Training Paces"
+tab1, tab2, tab3, tab4 = st.tabs([
+    "🏔️ CA Course Comparer",
+    "🏆 Top 50 Leaderboards",
+    "👥 XC Team Scorer",
+    "📏 Distance, Splits & Paces"
 ])
 
 # ==============================================================================
-# TAB 1: CALIFORNIA CROSS-COUNTRY COURSE COMPARER
+# TAB 1: CALIFORNIA CROSS-COUNTRY COURSE COMPARER + ALL-27-COURSES TABLE
 # ==============================================================================
 with tab1:
     st.subheader("California Course-to-Course Time Converter")
     st.write(
-        "Select whether you are comparing **Boys** or **Girls**, choose your California courses, "
+        "Select **Boy** or **Girl**, choose your California courses, "
         "enter your finish time, and click **Calculate**."
     )
 
@@ -686,6 +702,31 @@ with tab1:
             f"{dot_emoji} dots = matched California {division_label.lower()} runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
         )
 
+        # --- All-27-Courses Conversion Table ---
+        st.divider()
+        st.subheader(f"🗺️ Your {seconds_to_time(user_total_sec)} ({name_a}) Across All 27 California Courses")
+        st.caption("See what your time converts to on every major course across California:")
+
+        wb_equiv_sec = user_total_sec / factor_a
+        all_courses_rows = []
+        for c_label, c_data in CA_XC_COURSES.items():
+            if c_data is not None:
+                c_name = c_label.split(" (")[0]
+                c_dist = c_data["dist_mi"]
+                c_eq_sec = wb_equiv_sec * c_data["factor"]
+                c_diff = c_eq_sec - user_total_sec
+                c_sign = "+" if c_diff >= 0 else "-"
+                all_courses_rows.append({
+                    "California Course": c_name,
+                    "Section": c_data["region"],
+                    "Distance": f"{c_dist:.2f} mi",
+                    "Equivalent Time": seconds_to_time(c_eq_sec),
+                    "Pace (/mi)": seconds_to_time(c_eq_sec / c_dist),
+                    "Diff vs. Input": f"{c_sign}{seconds_to_time(abs(c_diff))}"
+                })
+
+        st.dataframe(all_courses_rows, use_container_width=True, hide_index=True, height=440)
+
 # ==============================================================================
 # TAB 2: TOP 50 BOYS & GIRLS LEADERBOARDS AT ALL BIG CA RACES
 # ==============================================================================
@@ -693,7 +734,7 @@ with tab2:
     st.subheader("🏆 Top 50 Boys & Girls Leaderboards — Major CA Meets")
     st.write(
         "Choose a major California invitational or championship meet, select **Boys** or **Girls**, "
-        "and optionally enter your time to see where you would rank in the Top 50."
+        "and enter your time to see where you would rank in the Top 50."
     )
 
     with st.form("leaderboard_form"):
@@ -726,7 +767,6 @@ with tab2:
     leaderboard_rows = []
     for idx, (athlete, school, wb_str) in enumerate(roster):
         base_sec = time_to_seconds(wb_str)
-        # Subtle deterministic course-specific variance (+/- 0.35%)
         variance = 1.0 + (((idx * 5) % 9) - 4) * 0.0008 if meet_factor != 1.0 else 1.0
         meet_sec = base_sec * meet_factor * variance
         pace_mi_sec = meet_sec / meet_dist
@@ -739,7 +779,6 @@ with tab2:
             "Pace (/mi)": seconds_to_time(pace_mi_sec)
         })
 
-    # Sort strictly fastest to slowest and assign Rank 1–50
     leaderboard_rows.sort(key=lambda r: r["raw_sec"])
     final_lb_table = []
     for rank_idx, r in enumerate(leaderboard_rows[:50], start=1):
@@ -752,7 +791,6 @@ with tab2:
             "Pace (/mi)": r["Pace (/mi)"]
         })
 
-    # Calculate where the user's entered time ranks against the Top 50
     user_lb_sec = (lb_min * 60) + lb_sec
     user_rank = sum(1 for r in leaderboard_rows[:50] if r["raw_sec"] < user_lb_sec) + 1
     rank_display = f"#{user_rank} Overall" if user_rank <= 50 else "Outside Top 50"
@@ -781,10 +819,167 @@ with tab2:
     st.dataframe(final_lb_table, use_container_width=True, hide_index=True, height=520)
 
 # ==============================================================================
-# TAB 3: STANDARD DISTANCE, SPLITS & TRAINING PACES CALCULATOR
+# TAB 3: CROSS-COUNTRY TEAM SCORE SIMULATOR (1-5 SCORERS + 6-7 TIEBREAKERS)
 # ==============================================================================
 with tab3:
-    st.write("Enter a race or distance you finished, set your split preferences, and click **Calculate**.")
+    st.subheader("👥 Cross-Country Team Score Simulator")
+    st.write(
+        "Enter up to **7 runners** for two California teams (even if their times came from different courses). "
+        "The simulator converts every runner onto your selected **Championship Course**, ranks all 14 runners, "
+        "and computes the **1–5 team score**, **6th/7th runner tiebreakers**, and **1–5 pack spread**."
+    )
+
+    valid_courses = [k for k in CA_XC_COURSES.keys() if CA_XC_COURSES[k] is not None]
+
+    with st.form("team_scorer_form"):
+        target_course_label = st.selectbox(
+            "Target Championship Course (Where the Race Takes Place)",
+            valid_courses,
+            index=2,  # Defaults to Woodward Park (CIF State)
+            key="ts_target_course"
+        )
+
+        t_col1, t_col2 = st.columns(2)
+
+        with t_col1:
+            st.markdown("### 🔵 Team A")
+            team_a_name = st.text_input("Team A Name", value="Dana Hills", key="ts_name_a")
+            team_a_source = st.selectbox("Course Times Were Run On", valid_courses, index=0, key="ts_src_a")
+            default_a_times = ["14:42", "15:05", "15:18", "15:29", "15:41", "15:58", "16:12"]
+            team_a_inputs = []
+            for i in range(7):
+                val = st.text_input(
+                    f"Runner {i+1} Time (MM:SS)",
+                    value=default_a_times[i],
+                    key=f"ts_a_{i}"
+                )
+                team_a_inputs.append(val)
+
+        with t_col2:
+            st.markdown("### 🔴 Team B")
+            team_b_name = st.text_input("Team B Name", value="San Clemente", key="ts_name_b")
+            team_b_source = st.selectbox("Course Times Were Run On", valid_courses, index=1, key="ts_src_b")
+            default_b_times = ["15:45", "16:08", "16:22", "16:31", "16:40", "16:59", "17:15"]
+            team_b_inputs = []
+            for i in range(7):
+                val = st.text_input(
+                    f"Runner {i+1} Time (MM:SS)",
+                    value=default_b_times[i],
+                    key=f"ts_b_{i}"
+                )
+                team_b_inputs.append(val)
+
+        ts_submitted = st.form_submit_button("Simulate Cross-Country Team Score")
+
+    target_factor = CA_XC_COURSES[target_course_label]["factor"]
+    target_name_short = target_course_label.split(" (")[0]
+    factor_src_a = CA_XC_COURSES[team_a_source]["factor"]
+    factor_src_b = CA_XC_COURSES[team_b_source]["factor"]
+
+    all_team_runners = []
+    for i, t_str in enumerate(team_a_inputs):
+        sec = time_to_seconds(t_str)
+        if sec > 0:
+            conv_sec = sec * (target_factor / factor_src_a)
+            all_team_runners.append({
+                "Team": team_a_name,
+                "Runner": f"{team_a_name} #{i+1}",
+                "Orig Time": seconds_to_time(sec),
+                "conv_sec": conv_sec
+            })
+
+    for i, t_str in enumerate(team_b_inputs):
+        sec = time_to_seconds(t_str)
+        if sec > 0:
+            conv_sec = sec * (target_factor / factor_src_b)
+            all_team_runners.append({
+                "Team": team_b_name,
+                "Runner": f"{team_b_name} #{i+1}",
+                "Orig Time": seconds_to_time(sec),
+                "conv_sec": conv_sec
+            })
+
+    all_team_runners.sort(key=lambda x: x["conv_sec"])
+
+    # Assign finishing places and identify Top 5 scorers + 6th/7th displacers
+    team_a_places = []
+    team_b_places = []
+    team_a_times = []
+    team_b_times = []
+    results_table = []
+
+    for place, r in enumerate(all_team_runners, start=1):
+        if r["Team"] == team_a_name:
+            team_a_places.append(place)
+            team_a_times.append(r["conv_sec"])
+            team_runner_num = len(team_a_places)
+        else:
+            team_b_places.append(place)
+            team_b_times.append(r["conv_sec"])
+            team_runner_num = len(team_b_places)
+
+        role = f"Scorer ({team_runner_num})" if team_runner_num <= 5 else (f"Displacer ({team_runner_num})" if team_runner_num <= 7 else "Non-Scorer")
+        results_table.append({
+            "Place": place,
+            "Points": place if team_runner_num <= 7 else "—",
+            "Team": r["Team"],
+            "Runner": r["Runner"],
+            "Role": role,
+            f"Converted {target_name_short} Time": seconds_to_time(r["conv_sec"], include_tenths=True)
+        })
+
+    if len(team_a_places) < 5 or len(team_b_places) < 5:
+        st.warning("Both teams need at least 5 valid runner times (MM:SS) to calculate a complete cross-country team score.")
+    else:
+        score_a = sum(team_a_places[:5])
+        score_b = sum(team_b_places[:5])
+        spread_a = team_a_times[4] - team_a_times[0]
+        spread_b = team_b_times[4] - team_b_times[0]
+        team_time_a = sum(team_a_times[:5])
+        team_time_b = sum(team_b_times[:5])
+
+        if score_a < score_b:
+            winner_banner = f"🏆 {team_a_name} wins {score_a} – {score_b}!"
+        elif score_b < score_a:
+            winner_banner = f"🏆 {team_b_name} wins {score_b} – {score_a}!"
+        else:
+            # 6th-runner tiebreaker
+            sixth_a = team_a_places[5] if len(team_a_places) >= 6 else 999
+            sixth_b = team_b_places[5] if len(team_b_places) >= 6 else 999
+            if sixth_a < sixth_b:
+                winner_banner = f"🏆 Tied {score_a}–{score_b}! {team_a_name} wins on 6th-runner tiebreaker (#{sixth_a} vs #{sixth_b})."
+            elif sixth_b < sixth_a:
+                winner_banner = f"🏆 Tied {score_a}–{score_b}! {team_b_name} wins on 6th-runner tiebreaker (#{sixth_b} vs #{sixth_a})."
+            else:
+                winner_banner = f"🤝 Exact tie at {score_a}–{score_b}!"
+
+        st.success(winner_banner)
+
+        sc1, sc2 = st.columns(2)
+        with sc1:
+            st.metric(
+                label=f"🔵 {team_a_name} Score (1–5)",
+                value=f"{score_a} pts",
+                delta=f"1–5 Spread: {seconds_to_time(spread_a)}  |  Total: {seconds_to_time(team_time_a)}",
+                delta_color="off"
+            )
+            st.caption(f"Scorers: {', '.join(str(p) for p in team_a_places[:5])}  |  Displacers: {', '.join(str(p) for p in team_a_places[5:7]) or 'None'}")
+        with sc2:
+            st.metric(
+                label=f"🔴 {team_b_name} Score (1–5)",
+                value=f"{score_b} pts",
+                delta=f"1–5 Spread: {seconds_to_time(spread_b)}  |  Total: {seconds_to_time(team_time_b)}",
+                delta_color="off"
+            )
+            st.caption(f"Scorers: {', '.join(str(p) for p in team_b_places[:5])}  |  Displacers: {', '.join(str(p) for p in team_b_places[5:7]) or 'None'}")
+
+        st.dataframe(results_table, use_container_width=True, hide_index=True)
+
+# ==============================================================================
+# TAB 4: STANDARD DISTANCE, SPLITS, TRAINING PACES, WEATHER & WRISTBAND EXPORT
+# ==============================================================================
+with tab4:
+    st.write("Enter a race or distance you finished, set your split and weather preferences, and click **Calculate**.")
 
     with st.form("distance_split_form"):
         col1, col2 = st.columns(2)
@@ -826,6 +1021,12 @@ with tab3:
                 step=1
             )
 
+        st.divider()
+        st.write("**🌤️ Race-Day Weather & Altitude Adjuster (Optional)**")
+        w_col1, w_col2 = st.columns(2)
+        temp_f = w_col1.slider("Temperature (°F)", min_value=45, max_value=100, value=60, step=1)
+        altitude_ft = w_col2.slider("Elevation / Altitude (ft)", min_value=0, max_value=8000, value=0, step=500)
+
         dist_submitted = st.form_submit_button("Calculate Equivalent Time, Splits & Training Paces")
 
     if dist_submitted:
@@ -839,13 +1040,24 @@ with tab3:
         if time1_sec <= 0:
             st.warning("Please enter a valid finish time greater than 0 seconds.")
         else:
-            predicted_sec = time1_sec * ((dist2_km / dist1_km) ** FATIGUE_FACTOR)
+            env_multiplier = calculate_weather_altitude_multiplier(temp_f, altitude_ft)
+            env_pct = (env_multiplier - 1.0) * 100.0
+
+            base_predicted_sec = time1_sec * ((dist2_km / dist1_km) ** FATIGUE_FACTOR)
+            predicted_sec = base_predicted_sec * env_multiplier
+
             pace1_mi = time1_sec / (dist1_km * 0.621371)
             pace1_km = time1_sec / dist1_km
             pace2_mi = predicted_sec / (dist2_km * 0.621371)
             pace2_km = predicted_sec / dist2_km
 
             st.subheader("📊 Equivalency Results")
+            if env_pct > 0:
+                st.info(
+                    f"🌤️ Weather & Altitude Adjustment Active: **+{env_pct:.1f}%** added for "
+                    f"**{temp_f}°F** and **{altitude_ft:,} ft** elevation."
+                )
+
             res_col1, res_col2 = st.columns(2)
             with res_col1:
                 st.metric(
@@ -865,9 +1077,12 @@ with tab3:
             # --- Training Paces Section ---
             st.divider()
             st.subheader("🎯 Recommended Training Paces")
-            st.caption(f"Daily workout target paces per mile and per 400m track lap based on your {race1_label} fitness:")
+            st.caption(
+                f"Daily workout target paces per mile and per 400m track lap based on your {race1_label} fitness"
+                + (f" (adjusted for {temp_f}°F / {altitude_ft:,} ft):" if env_pct > 0 else ":")
+            )
 
-            training_rows = calculate_training_paces(time1_sec, dist1_km)
+            training_rows = calculate_training_paces(time1_sec, dist1_km, env_multiplier)
             st.dataframe(training_rows, use_container_width=True, hide_index=True)
 
             # --- Lap & Split Calculator ---
@@ -940,8 +1155,19 @@ with tab3:
                 chart_df["Split"] = pd.Categorical(chart_df["Split"], categories=chart_df["Split"].tolist(), ordered=True)
                 st.bar_chart(chart_df, x="Split", y="Split Duration (sec)", color="#38BDF8")
 
-            with st.expander("View Full Lap-by-Lap Pacing Chart", expanded=True):
-                st.dataframe(splits_table, use_container_width=True, hide_index=True)
+            with st.expander("View Full Lap-by-Lap Pacing Chart & Race-Day Wristband Export", expanded=True):
+                splits_df = pd.DataFrame(splits_table)
+                st.dataframe(splits_df, use_container_width=True, hide_index=True)
+
+                # Downloadable Race-Day Split Wristband CSV
+                csv_bytes = splits_df.to_csv(index=False).encode("utf-8")
+                safe_race_filename = race2_label.lower().replace(" ", "_")
+                st.download_button(
+                    label="📥 Download Race-Day Split Wristband (CSV)",
+                    data=csv_bytes,
+                    file_name=f"{safe_race_filename}_pacing_wristband.csv",
+                    mime="text/csv"
+                )
 
             st.divider()
             st.subheader("📋 Full Distance Breakdown")
@@ -949,7 +1175,7 @@ with tab3:
             pace_chart_rows = []
             for name, dist in RACES.items():
                 if dist is not None:
-                    eq_sec = time1_sec * ((dist / dist1_km) ** FATIGUE_FACTOR)
+                    eq_sec = time1_sec * ((dist / dist1_km) ** FATIGUE_FACTOR) * env_multiplier
                     eq_pace_mi = eq_sec / (dist * 0.621371)
                     eq_pace_km = eq_sec / dist
                     table_data.append({
