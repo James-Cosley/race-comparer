@@ -229,61 +229,69 @@ with tab1:
     # --- Scatter Plot + Line of Best Fit + User Prediction Point ---
     st.write(f"**📈 {course_a_name} vs. {course_b_name} with Line of Best Fit**")
 
-    x_col = f"{course_a_name} (min)"
-    y_col = f"{course_b_name} (min)"
+    x_title = f"{course_a_name} (min)"
+    y_title = f"{course_b_name} (min)"
 
+    # Use clean field names ('x_val', 'y_val') so periods in 'Mt. SAC' don't break Altair
     plot_df = pd.DataFrame({
         "Athlete": pairs_df["Athlete"],
-        x_col: (pairs_df["sec_a"] / 60.0).round(2),
-        y_col: (pairs_df["sec_b"] / 60.0).round(2),
-        f"{course_a_name} Time": pairs_df["time_a_str"],
-        f"{course_b_name} Time": pairs_df["time_b_str"]
+        "x_val": (pairs_df["sec_a"] / 60.0).round(2),
+        "y_val": (pairs_df["sec_b"] / 60.0).round(2),
+        "time_a": pairs_df["time_a_str"],
+        "time_b": pairs_df["time_b_str"]
     })
 
-    # Calculate endpoints for the line of best fit across the full range (including user's point)
     min_x_sec = min(pairs_df["sec_a"].min(), user_x_sec)
     max_x_sec = max(pairs_df["sec_a"].max(), user_x_sec)
     line_df = pd.DataFrame({
-        x_col: [round(min_x_sec / 60.0, 2), round(max_x_sec / 60.0, 2)],
-        y_col: [round((slope * min_x_sec + intercept) / 60.0, 2), round((slope * max_x_sec + intercept) / 60.0, 2)]
+        "x_val": [round(min_x_sec / 60.0, 2), round(max_x_sec / 60.0, 2)],
+        "y_val": [round((slope * min_x_sec + intercept) / 60.0, 2), round((slope * max_x_sec + intercept) / 60.0, 2)]
     })
 
     user_point_df = pd.DataFrame({
         "Label": ["Your Prediction"],
-        x_col: [round(user_x_sec / 60.0, 2)],
-        y_col: [round(user_y_sec / 60.0, 2)],
-        f"{course_a_name} Time": [seconds_to_time(user_x_sec)],
-        f"{course_b_name} Time": [seconds_to_time(user_y_sec)]
+        "x_val": [round(user_x_sec / 60.0, 2)],
+        "y_val": [round(user_y_sec / 60.0, 2)],
+        "time_a": [seconds_to_time(user_x_sec)],
+        "time_b": [seconds_to_time(user_y_sec)]
     })
 
-    # Layer 1: Matched runner dots
-    scatter = alt.Chart(plot_df).mark_circle(size=70, opacity=0.75, color="#4A90E2").encode(
-        x=alt.X(x_col, scale=alt.Scale(zero=False)),
-        y=alt.Y(y_col, scale=alt.Scale(zero=False)),
-        tooltip=["Athlete", f"{course_a_name} Time", f"{course_b_name} Time"]
+    x_axis = alt.X("x_val:Q", title=x_title, scale=alt.Scale(zero=False))
+    y_axis = alt.Y("y_val:Q", title=y_title, scale=alt.Scale(zero=False))
+
+    scatter = alt.Chart(plot_df).mark_circle(size=80, opacity=0.8, color="#4A90E2").encode(
+        x=x_axis,
+        y=y_axis,
+        tooltip=[
+            alt.Tooltip("Athlete:N", title="Athlete"),
+            alt.Tooltip("time_a:N", title=course_a_name),
+            alt.Tooltip("time_b:N", title=course_b_name)
+        ]
     )
 
-    # Layer 2: Line of best fit
     best_fit_line = alt.Chart(line_df).mark_line(color="#FF4B4B", strokeWidth=3).encode(
-        x=x_col,
-        y=y_col
+        x=x_axis,
+        y=y_axis
     )
 
-    # Layer 3: User's predicted point highlighted on the line
     user_marker = alt.Chart(user_point_df).mark_point(
         shape="diamond",
-        size=220,
+        size=240,
         filled=True,
         color="#00CC66",
         stroke="white",
         strokeWidth=1.5
     ).encode(
-        x=x_col,
-        y=y_col,
-        tooltip=["Label", f"{course_a_name} Time", f"{course_b_name} Time"]
+        x=x_axis,
+        y=y_axis,
+        tooltip=[
+            alt.Tooltip("Label:N", title="Status"),
+            alt.Tooltip("time_a:N", title=course_a_name),
+            alt.Tooltip("time_b:N", title=course_b_name)
+        ]
     )
 
-    combined_chart = (scatter + best_fit_line + user_marker).properties(height=380).interactive()
+    combined_chart = alt.layer(scatter, best_fit_line, user_marker).properties(height=380).interactive()
     st.altair_chart(combined_chart, use_container_width=True)
     st.caption(
         f"🔵 Blue dots = matched Athletic.net runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
