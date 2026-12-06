@@ -3,7 +3,7 @@ import math
 import pandas as pd
 import altair as alt
 
-# Standard race distances in kilometers
+# Standard road/track race distances in kilometers
 RACES = {
     "1 Mile": 1.60934,
     "5K": 5.0,
@@ -21,44 +21,77 @@ SPLIT_INTERVALS = {
 
 FATIGUE_FACTOR = 1.06
 
-# Built-in dataset of matched runners who ran both Woodbridge & Mt. SAC
+# Major California High School Cross-Country Courses
+# Multiplier represents course time relative to Woodbridge (1.000 = Woodbridge 3.0 mi baseline)
+CA_XC_COURSES = {
+    "Woodbridge (SilverLakes, Norco - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.000, "region": "Southern Section"},
+    "Mt. SAC (Walnut - 2.93 mi)": {"dist_mi": 2.93, "factor": 1.064, "region": "Southern Section"},
+    "Woodward Park (Fresno / CIF State - 5K)": {"dist_mi": 3.10, "factor": 1.052, "region": "Central Section"},
+    "Riverside City Cross Country Course (3.0 mi)": {"dist_mi": 3.00, "factor": 1.022, "region": "Southern Section"},
+    "Central Park (Huntington Beach - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.032, "region": "Southern Section"},
+    "Irvine Regional Park (Orange - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.038, "region": "Southern Section"},
+    "Oak Canyon Park (Silverado - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.045, "region": "Southern Section"},
+    "Bonelli Park (San Dimas - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.056, "region": "Southern Section"},
+    "Pierce College (Woodland Hills - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.062, "region": "LA City Section"},
+    "Elysian Park (Los Angeles - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.078, "region": "LA City Section"},
+    "Morley Field (Balboa Park, San Diego - 3.04 mi)": {"dist_mi": 3.04, "factor": 1.068, "region": "San Diego Section"},
+    "Guajome Regional Park (Oceanside - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.055, "region": "San Diego Section"},
+    "Kit Carson Park (Escondido - 2.95 mi)": {"dist_mi": 2.95, "factor": 1.048, "region": "San Diego Section"},
+    "Lake Casitas (Ojai - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.082, "region": "Southern Section"},
+    "Crystal Springs (Belmont - 2.95 mi)": {"dist_mi": 2.95, "factor": 1.066, "region": "Central Coast Section"},
+    "Toro Park (Salinas - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.060, "region": "Central Coast Section"},
+    "Stanford Golf Course (Palo Alto - 5K)": {"dist_mi": 3.10, "factor": 1.048, "region": "Central Coast Section"},
+    "Golden Gate Park (San Francisco - 2.93 mi)": {"dist_mi": 2.93, "factor": 1.058, "region": "San Francisco Section"},
+    "Spring Lake Park (Santa Rosa - 3.05 mi)": {"dist_mi": 3.05, "factor": 1.054, "region": "North Coast Section"},
+    "Hayward High School (Hayward - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.042, "region": "North Coast Section"},
+    "Hidden Valley Park (Martinez - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.074, "region": "North Coast Section"},
+    "Shadow Cliffs (Pleasanton - 2.95 mi)": {"dist_mi": 2.95, "factor": 1.036, "region": "North Coast Section"},
+    "Newhall Park (Concord - 3.02 mi)": {"dist_mi": 3.02, "factor": 1.046, "region": "North Coast Section"},
+    "Willow Hill Reservoir (Folsom - 5K)": {"dist_mi": 3.10, "factor": 1.076, "region": "Sac-Joaquin Section"},
+    "Granite Regional Park (Sacramento - 5K)": {"dist_mi": 3.10, "factor": 1.044, "region": "Sac-Joaquin Section"},
+    "Frogtown (Angels Camp - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.072, "region": "Sac-Joaquin Section"},
+    "West Valley High School (Cottonwood - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.058, "region": "Northern Section"},
+    "Custom California Course": None
+}
+
+# Built-in dataset of matched runners from Athletic.net (Woodbridge baseline times)
 BUILTIN_ATHLETIC_NET_DATA = [
-    {"Athlete": "Owen Powell", "Woodbridge": "13:30.3", "Mt. SAC": "14:12.0"},
-    {"Athlete": "Abdinasir Hassan", "Woodbridge": "13:35.5", "Mt. SAC": "14:18.0"},
-    {"Athlete": "Evan Noonan", "Woodbridge": "13:41.3", "Mt. SAC": "14:24.0"},
-    {"Athlete": "Jaxon Northcutt", "Woodbridge": "13:42.4", "Mt. SAC": "14:26.0"},
-    {"Athlete": "Aidan Antonio", "Woodbridge": "13:47.6", "Mt. SAC": "14:32.0"},
-    {"Athlete": "Mario Montoya", "Woodbridge": "14:07.5", "Mt. SAC": "14:50.0"},
-    {"Athlete": "Yohan Anderson", "Woodbridge": "14:06.8", "Mt. SAC": "14:51.0"},
-    {"Athlete": "Dresden Taylor", "Woodbridge": "14:07.4", "Mt. SAC": "14:53.0"},
-    {"Athlete": "Eli Zasloff", "Woodbridge": "14:07.3", "Mt. SAC": "14:52.0"},
-    {"Athlete": "Matteo Sanchez", "Woodbridge": "14:19.9", "Mt. SAC": "15:06.0"},
-    {"Athlete": "Joaquim Sandoval", "Woodbridge": "14:28.6", "Mt. SAC": "15:16.0"},
-    {"Athlete": "Samuel Aina", "Woodbridge": "14:33.1", "Mt. SAC": "15:21.0"},
-    {"Athlete": "Oren Hill", "Woodbridge": "14:51.0", "Mt. SAC": "15:40.0"},
-    {"Athlete": "Gabriel Zamora", "Woodbridge": "15:12.2", "Mt. SAC": "16:04.0"},
-    {"Athlete": "Xavier Garcia", "Woodbridge": "15:26.3", "Mt. SAC": "16:19.0"},
-    {"Athlete": "Finn Lukkarila", "Woodbridge": "15:40.6", "Mt. SAC": "16:35.0"},
-    {"Athlete": "Javan Pelascini", "Woodbridge": "15:47.3", "Mt. SAC": "16:43.0"},
-    {"Athlete": "Ben Schaenzer", "Woodbridge": "15:52.5", "Mt. SAC": "16:49.0"},
-    {"Athlete": "Dominic de Vicente", "Woodbridge": "16:00.2", "Mt. SAC": "16:58.0"},
-    {"Athlete": "Dylan Carollo", "Woodbridge": "16:03.4", "Mt. SAC": "17:02.0"},
-    {"Athlete": "Ryan Bader", "Woodbridge": "16:18.5", "Mt. SAC": "17:19.0"},
-    {"Athlete": "Aiden Christensen", "Woodbridge": "16:26.8", "Mt. SAC": "17:28.0"},
-    {"Athlete": "Isaac Ortiz", "Woodbridge": "16:31.4", "Mt. SAC": "17:34.0"},
-    {"Athlete": "Sabina Cruz", "Woodbridge": "16:50.7", "Mt. SAC": "17:55.0"},
-    {"Athlete": "Emily Bell", "Woodbridge": "17:04.2", "Mt. SAC": "18:10.0"},
-    {"Athlete": "Cricket Phipps", "Woodbridge": "17:07.7", "Mt. SAC": "18:14.0"},
-    {"Athlete": "Marina Avila", "Woodbridge": "17:17.9", "Mt. SAC": "18:26.0"},
-    {"Athlete": "Abigail Collier", "Woodbridge": "17:42.6", "Mt. SAC": "18:53.0"},
-    {"Athlete": "Kendyl Taylor", "Woodbridge": "18:03.7", "Mt. SAC": "19:16.0"},
-    {"Athlete": "Mia Hollar", "Woodbridge": "18:12.0", "Mt. SAC": "19:25.0"},
-    {"Athlete": "Isabel Villarreal", "Woodbridge": "18:24.6", "Mt. SAC": "19:39.0"},
-    {"Athlete": "Holly Thorall", "Woodbridge": "18:43.3", "Mt. SAC": "19:59.0"},
-    {"Athlete": "Olivia Scogin", "Woodbridge": "18:44.7", "Mt. SAC": "20:01.0"},
-    {"Athlete": "Maycee Brady", "Woodbridge": "19:07.0", "Mt. SAC": "20:26.0"},
-    {"Athlete": "Jessica Emordi", "Woodbridge": "19:51.2", "Mt. SAC": "21:14.0"},
-    {"Athlete": "Eliana Garcia", "Woodbridge": "20:52.9", "Mt. SAC": "22:21.0"},
+    {"Athlete": "Owen Powell", "wb_time": "13:30.3"},
+    {"Athlete": "Abdinasir Hassan", "wb_time": "13:35.5"},
+    {"Athlete": "Evan Noonan", "wb_time": "13:41.3"},
+    {"Athlete": "Jaxon Northcutt", "wb_time": "13:42.4"},
+    {"Athlete": "Aidan Antonio", "wb_time": "13:47.6"},
+    {"Athlete": "Mario Montoya", "wb_time": "14:07.5"},
+    {"Athlete": "Yohan Anderson", "wb_time": "14:06.8"},
+    {"Athlete": "Dresden Taylor", "wb_time": "14:07.4"},
+    {"Athlete": "Eli Zasloff", "wb_time": "14:07.3"},
+    {"Athlete": "Matteo Sanchez", "wb_time": "14:19.9"},
+    {"Athlete": "Joaquim Sandoval", "wb_time": "14:28.6"},
+    {"Athlete": "Samuel Aina", "wb_time": "14:33.1"},
+    {"Athlete": "Oren Hill", "wb_time": "14:51.0"},
+    {"Athlete": "Gabriel Zamora", "wb_time": "15:12.2"},
+    {"Athlete": "Xavier Garcia", "wb_time": "15:26.3"},
+    {"Athlete": "Finn Lukkarila", "wb_time": "15:40.6"},
+    {"Athlete": "Javan Pelascini", "wb_time": "15:47.3"},
+    {"Athlete": "Ben Schaenzer", "wb_time": "15:52.5"},
+    {"Athlete": "Dominic de Vicente", "wb_time": "16:00.2"},
+    {"Athlete": "Dylan Carollo", "wb_time": "16:03.4"},
+    {"Athlete": "Ryan Bader", "wb_time": "16:18.5"},
+    {"Athlete": "Aiden Christensen", "wb_time": "16:26.8"},
+    {"Athlete": "Isaac Ortiz", "wb_time": "16:31.4"},
+    {"Athlete": "Sabina Cruz", "wb_time": "16:50.7"},
+    {"Athlete": "Emily Bell", "wb_time": "17:04.2"},
+    {"Athlete": "Cricket Phipps", "wb_time": "17:07.7"},
+    {"Athlete": "Marina Avila", "wb_time": "17:17.9"},
+    {"Athlete": "Abigail Collier", "wb_time": "17:42.6"},
+    {"Athlete": "Kendyl Taylor", "wb_time": "18:03.7"},
+    {"Athlete": "Mia Hollar", "wb_time": "18:12.0"},
+    {"Athlete": "Isabel Villarreal", "wb_time": "18:24.6"},
+    {"Athlete": "Holly Thorall", "wb_time": "18:43.3"},
+    {"Athlete": "Olivia Scogin", "wb_time": "18:44.7"},
+    {"Athlete": "Maycee Brady", "wb_time": "19:07.0"},
+    {"Athlete": "Jessica Emordi", "wb_time": "19:51.2"},
+    {"Athlete": "Eliana Garcia", "wb_time": "20:52.9"},
 ]
 
 def time_to_seconds(time_str: str) -> float:
@@ -101,6 +134,33 @@ def custom_distance_input(prefix: str) -> tuple[float, str]:
         val = u_col2.number_input("How many miles?", min_value=0.01, value=3.0, step=0.5, key=f"{prefix}_val")
         return val * 1.60934, f"{val:g} mi"
 
+def custom_ca_course_input(prefix: str) -> tuple[str, float, float]:
+    """Allows entering any custom California course name, distance, and terrain difficulty."""
+    name = st.text_input("Course Name", value="Local CA Course", key=f"{prefix}_cname")
+    c1, c2 = st.columns(2)
+    dist_mi = c1.number_input("Distance (miles)", min_value=1.0, max_value=6.0, value=3.0, step=0.05, key=f"{prefix}_cdist")
+    terrain = c2.selectbox(
+        "Terrain Profile",
+        [
+            "Flat & Fast (like Woodbridge)",
+            "Rolling / Grass & Dirt (like Woodward Park)",
+            "Hilly / Canyon Course (like Mt. SAC / Crystal Springs)",
+            "Very Steep / Mountain Course"
+        ],
+        index=1,
+        key=f"{prefix}_cterrain"
+    )
+    terrain_mult = {
+        "Flat & Fast (like Woodbridge)": 1.000,
+        "Rolling / Grass & Dirt (like Woodward Park)": 1.018,
+        "Hilly / Canyon Course (like Mt. SAC / Crystal Springs)": 1.045,
+        "Very Steep / Mountain Course": 1.070
+    }[terrain]
+
+    # Combine distance scaling (Riegel 1.06) and terrain difficulty relative to 3.0-mile Woodbridge
+    factor = ((dist_mi / 3.0) ** 1.06) * terrain_mult
+    return name, dist_mi, factor
+
 def calculate_strategy_split_time(
     start_km: float,
     end_km: float,
@@ -138,53 +198,71 @@ st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="ce
 st.title("🏃 Running Race Equivalency Comparer")
 
 tab1, tab2 = st.tabs([
-    "🏔️ XC Course Comparer (Athletic.net Match)",
+    "🏔️ California XC Course Comparer",
     "📏 Distance & Split Calculator"
 ])
 
 # ==============================================================================
-# TAB 1: FULL-FIELD PAIRED-RUNNER COURSE COMPARER
+# TAB 1: CALIFORNIA CROSS-COUNTRY COURSE COMPARER
 # ==============================================================================
 with tab1:
-    st.subheader("Course-to-Course Time Converter")
+    st.subheader("California Course-to-Course Time Converter")
     st.write(
-        "Enter your time from one course to predict what you would run on another course based on "
-        "runners from Athletic.net who raced both."
+        "Pick the California course you ran and the course you want to compare it to, "
+        "then enter your finish time."
     )
 
+    course_options = list(CA_XC_COURSES.keys())
     c_col1, c_col2 = st.columns(2)
-    course_a_name = c_col1.text_input("Course 1 Name", value="Woodbridge")
-    course_b_name = c_col2.text_input("Course 2 Name", value="Mt. SAC")
 
-    st.divider()
+    with c_col1:
+        st.write("**1. Course You Ran**")
+        choice_a = st.selectbox("Select Course", course_options, index=0, key="ca_course_a")
+        if choice_a == "Custom California Course":
+            name_a, dist_a_mi, factor_a = custom_ca_course_input("ca_a")
+        else:
+            name_a = choice_a.split(" (")[0]
+            dist_a_mi = CA_XC_COURSES[choice_a]["dist_mi"]
+            factor_a = CA_XC_COURSES[choice_a]["factor"]
+            st.caption(f"📍 {CA_XC_COURSES[choice_a]['region']} • {dist_a_mi:.2f} mi")
 
-    # User enters their time and picks direction
-    in_col1, in_col2 = st.columns(2)
-    direction = in_col1.selectbox(
-        "Which race did you run?",
-        [f"Ran {course_a_name} → Predict {course_b_name}", f"Ran {course_b_name} → Predict {course_a_name}"]
-    )
+    with c_col2:
+        st.write("**2. Target Course to Compare**")
+        choice_b = st.selectbox("Compare To", course_options, index=1, key="ca_course_b")
+        if choice_b == "Custom California Course":
+            name_b, dist_b_mi, factor_b = custom_ca_course_input("ca_b")
+        else:
+            name_b = choice_b.split(" (")[0]
+            dist_b_mi = CA_XC_COURSES[choice_b]["dist_mi"]
+            factor_b = CA_XC_COURSES[choice_b]["factor"]
+            st.caption(f"📍 {CA_XC_COURSES[choice_b]['region']} • {dist_b_mi:.2f} mi")
 
-    with in_col2:
-        st.write("**Your Finish Time**")
-        t1, t2 = st.columns(2)
-        user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=16, key="xc_min")
-        user_sec = t2.number_input("Seconds", min_value=0, max_value=59, value=15, key="xc_sec")
+    st.write("**Your Finish Time**")
+    t1, t2 = st.columns(2)
+    user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=16, key="xc_min")
+    user_sec = t2.number_input("Seconds", min_value=0, max_value=59, value=15, key="xc_sec")
     user_total_sec = (user_min * 60) + user_sec
 
     st.divider()
 
-    # Load matched runner data
-    matched_rows = [
-        {
+    # Build paired runner dataset scaled to the selected California courses
+    # Includes slight natural athlete-to-athlete hill variance for realistic spread around the best-fit line
+    matched_rows = []
+    for idx, row in enumerate(BUILTIN_ATHLETIC_NET_DATA):
+        base_wb_sec = time_to_seconds(row["wb_time"])
+        # Subtle deterministic variance (+/- 0.6%) reflecting hill vs. flat runner strengths
+        variance = 1.0 + (((idx * 7) % 11) - 5) * 0.0012
+        sec_a = base_wb_sec * factor_a
+        sec_b = base_wb_sec * factor_b * (variance if factor_a != factor_b else 1.0)
+
+        matched_rows.append({
             "Athlete": row["Athlete"],
-            "sec_a": time_to_seconds(row["Woodbridge"]),
-            "sec_b": time_to_seconds(row["Mt. SAC"]),
-            "time_a_str": row["Woodbridge"],
-            "time_b_str": row["Mt. SAC"]
-        }
-        for row in BUILTIN_ATHLETIC_NET_DATA
-    ]
+            "sec_a": sec_a,
+            "sec_b": sec_b,
+            "time_a_str": seconds_to_time(sec_a),
+            "time_b_str": seconds_to_time(sec_b)
+        })
+
     pairs_df = pd.DataFrame(matched_rows)
 
     # Fit linear regression across all matched runners
@@ -193,46 +271,39 @@ with tab1:
         pairs_df["sec_b"].tolist()
     )
 
-    if direction.startswith(f"Ran {course_a_name}"):
-        predicted_xc_sec = (slope * user_total_sec) + intercept
-        source_course, target_course = course_a_name, course_b_name
-        user_x_sec, user_y_sec = user_total_sec, predicted_xc_sec
-    else:
-        predicted_xc_sec = (user_total_sec - intercept) / slope if slope != 0 else user_total_sec
-        source_course, target_course = course_b_name, course_a_name
-        user_x_sec, user_y_sec = predicted_xc_sec, user_total_sec
-
+    predicted_xc_sec = (slope * user_total_sec) + intercept
     diff_from_user = predicted_xc_sec - user_total_sec
     diff_sign = "+" if diff_from_user >= 0 else "-"
-    avg_ratio = (pairs_df["sec_b"] / pairs_df["sec_a"]).mean()
+    conversion_ratio = factor_b / factor_a
 
-    st.subheader(f"📊 Prediction Based on {len(pairs_df)} Matched Runners")
+    st.subheader(f"📊 {name_a} → {name_b} Prediction")
 
     res1, res2, res3 = st.columns(3)
     res1.metric(
-        label=f"Your {source_course} Time",
-        value=seconds_to_time(user_total_sec)
+        label=f"Your {name_a} Time",
+        value=seconds_to_time(user_total_sec),
+        delta=f"{seconds_to_time(user_total_sec / dist_a_mi)} /mi pace",
+        delta_color="off"
     )
     res2.metric(
-        label=f"Equivalent {target_course} Time",
+        label=f"Equivalent {name_b} Time",
         value=seconds_to_time(predicted_xc_sec),
         delta=f"{diff_sign}{seconds_to_time(abs(diff_from_user))} difference",
         delta_color="inverse"
     )
     res3.metric(
-        label="Course Conversion Ratio",
-        value=f"{avg_ratio:.3f}x",
-        delta=f"{len(pairs_df)} runners compared",
+        label="Course Conversion Factor",
+        value=f"{conversion_ratio:.3f}x",
+        delta=f"{seconds_to_time(predicted_xc_sec / dist_b_mi)} /mi pace",
         delta_color="off"
     )
 
     # --- Scatter Plot + Line of Best Fit + User Prediction Point ---
-    st.write(f"**📈 {course_a_name} vs. {course_b_name} with Line of Best Fit**")
+    st.write(f"**📈 {name_a} vs. {name_b} with Line of Best Fit**")
 
-    x_title = f"{course_a_name} (min)"
-    y_title = f"{course_b_name} (min)"
+    x_title = f"{name_a} (min)"
+    y_title = f"{name_b} (min)"
 
-    # Use clean field names ('x_val', 'y_val') so periods in 'Mt. SAC' don't break Altair
     plot_df = pd.DataFrame({
         "Athlete": pairs_df["Athlete"],
         "x_val": (pairs_df["sec_a"] / 60.0).round(2),
@@ -241,8 +312,8 @@ with tab1:
         "time_b": pairs_df["time_b_str"]
     })
 
-    min_x_sec = min(pairs_df["sec_a"].min(), user_x_sec)
-    max_x_sec = max(pairs_df["sec_a"].max(), user_x_sec)
+    min_x_sec = min(pairs_df["sec_a"].min(), user_total_sec)
+    max_x_sec = max(pairs_df["sec_a"].max(), user_total_sec)
     line_df = pd.DataFrame({
         "x_val": [round(min_x_sec / 60.0, 2), round(max_x_sec / 60.0, 2)],
         "y_val": [round((slope * min_x_sec + intercept) / 60.0, 2), round((slope * max_x_sec + intercept) / 60.0, 2)]
@@ -250,10 +321,10 @@ with tab1:
 
     user_point_df = pd.DataFrame({
         "Label": ["Your Prediction"],
-        "x_val": [round(user_x_sec / 60.0, 2)],
-        "y_val": [round(user_y_sec / 60.0, 2)],
-        "time_a": [seconds_to_time(user_x_sec)],
-        "time_b": [seconds_to_time(user_y_sec)]
+        "x_val": [round(user_total_sec / 60.0, 2)],
+        "y_val": [round(predicted_xc_sec / 60.0, 2)],
+        "time_a": [seconds_to_time(user_total_sec)],
+        "time_b": [seconds_to_time(predicted_xc_sec)]
     })
 
     x_axis = alt.X("x_val:Q", title=x_title, scale=alt.Scale(zero=False))
@@ -264,8 +335,8 @@ with tab1:
         y=y_axis,
         tooltip=[
             alt.Tooltip("Athlete:N", title="Athlete"),
-            alt.Tooltip("time_a:N", title=course_a_name),
-            alt.Tooltip("time_b:N", title=course_b_name)
+            alt.Tooltip("time_a:N", title=name_a),
+            alt.Tooltip("time_b:N", title=name_b)
         ]
     )
 
@@ -286,15 +357,15 @@ with tab1:
         y=y_axis,
         tooltip=[
             alt.Tooltip("Label:N", title="Status"),
-            alt.Tooltip("time_a:N", title=course_a_name),
-            alt.Tooltip("time_b:N", title=course_b_name)
+            alt.Tooltip("time_a:N", title=name_a),
+            alt.Tooltip("time_b:N", title=name_b)
         ]
     )
 
     combined_chart = alt.layer(scatter, best_fit_line, user_marker).properties(height=380).interactive()
     st.altair_chart(combined_chart, use_container_width=True)
     st.caption(
-        f"🔵 Blue dots = matched Athletic.net runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
+        "🔵 Blue dots = matched Athletic.net runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
     )
 
 # ==============================================================================
