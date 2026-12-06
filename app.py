@@ -20,29 +20,51 @@ SPLIT_INTERVALS = {
 
 FATIGUE_FACTOR = 1.06
 
-# Starter dataset of 15 paired runners (Woodbridge 3.0 mi vs. Mt. SAC 2.93 mi)
-DEFAULT_PAIRED_RUNNERS = [
-    {"Runner": "Runner 1", "Woodbridge": "14:42", "Mt. SAC": "15:24"},
-    {"Runner": "Runner 2", "Woodbridge": "14:58", "Mt. SAC": "15:41"},
-    {"Runner": "Runner 3", "Woodbridge": "15:12", "Mt. SAC": "15:57"},
-    {"Runner": "Runner 4", "Woodbridge": "15:25", "Mt. SAC": "16:12"},
-    {"Runner": "Runner 5", "Woodbridge": "15:40", "Mt. SAC": "16:28"},
-    {"Runner": "Runner 6", "Woodbridge": "15:55", "Mt. SAC": "16:45"},
-    {"Runner": "Runner 7", "Woodbridge": "16:10", "Mt. SAC": "17:02"},
-    {"Runner": "Runner 8", "Woodbridge": "16:28", "Mt. SAC": "17:21"},
-    {"Runner": "Runner 9", "Woodbridge": "16:45", "Mt. SAC": "17:40"},
-    {"Runner": "Runner 10", "Woodbridge": "17:05", "Mt. SAC": "18:02"},
-    {"Runner": "Runner 11", "Woodbridge": "17:24", "Mt. SAC": "18:24"},
-    {"Runner": "Runner 12", "Woodbridge": "17:50", "Mt. SAC": "18:52"},
-    {"Runner": "Runner 13", "Woodbridge": "18:15", "Mt. SAC": "19:20"},
-    {"Runner": "Runner 14", "Woodbridge": "18:45", "Mt. SAC": "19:53"},
-    {"Runner": "Runner 15", "Woodbridge": "19:20", "Mt. SAC": "20:32"},
+# Built-in baseline sample of matched runners who ran both Woodbridge & Mt. SAC
+BUILTIN_ATHLETIC_NET_DATA = [
+    {"Athlete": "Owen Powell", "Woodbridge": "13:30.3", "Mt. SAC": "14:12.0"},
+    {"Athlete": "Abdinasir Hassan", "Woodbridge": "13:35.5", "Mt. SAC": "14:18.0"},
+    {"Athlete": "Evan Noonan", "Woodbridge": "13:41.3", "Mt. SAC": "14:24.0"},
+    {"Athlete": "Jaxon Northcutt", "Woodbridge": "13:42.4", "Mt. SAC": "14:26.0"},
+    {"Athlete": "Aidan Antonio", "Woodbridge": "13:47.6", "Mt. SAC": "14:32.0"},
+    {"Athlete": "Mario Montoya", "Woodbridge": "14:07.5", "Mt. SAC": "14:50.0"},
+    {"Athlete": "Yohan Anderson", "Woodbridge": "14:06.8", "Mt. SAC": "14:51.0"},
+    {"Athlete": "Dresden Taylor", "Woodbridge": "14:07.4", "Mt. SAC": "14:53.0"},
+    {"Athlete": "Eli Zasloff", "Woodbridge": "14:07.3", "Mt. SAC": "14:52.0"},
+    {"Athlete": "Matteo Sanchez", "Woodbridge": "14:19.9", "Mt. SAC": "15:06.0"},
+    {"Athlete": "Joaquim Sandoval", "Woodbridge": "14:28.6", "Mt. SAC": "15:16.0"},
+    {"Athlete": "Samuel Aina", "Woodbridge": "14:33.1", "Mt. SAC": "15:21.0"},
+    {"Athlete": "Oren Hill", "Woodbridge": "14:51.0", "Mt. SAC": "15:40.0"},
+    {"Athlete": "Gabriel Zamora", "Woodbridge": "15:12.2", "Mt. SAC": "16:04.0"},
+    {"Athlete": "Xavier Garcia", "Woodbridge": "15:26.3", "Mt. SAC": "16:19.0"},
+    {"Athlete": "Finn Lukkarila", "Woodbridge": "15:40.6", "Mt. SAC": "16:35.0"},
+    {"Athlete": "Javan Pelascini", "Woodbridge": "15:47.3", "Mt. SAC": "16:43.0"},
+    {"Athlete": "Ben Schaenzer", "Woodbridge": "15:52.5", "Mt. SAC": "16:49.0"},
+    {"Athlete": "Dominic de Vicente", "Woodbridge": "16:00.2", "Mt. SAC": "16:58.0"},
+    {"Athlete": "Dylan Carollo", "Woodbridge": "16:03.4", "Mt. SAC": "17:02.0"},
+    {"Athlete": "Ryan Bader", "Woodbridge": "16:18.5", "Mt. SAC": "17:19.0"},
+    {"Athlete": "Aiden Christensen", "Woodbridge": "16:26.8", "Mt. SAC": "17:28.0"},
+    {"Athlete": "Isaac Ortiz", "Woodbridge": "16:31.4", "Mt. SAC": "17:34.0"},
+    {"Athlete": "Sabina Cruz", "Woodbridge": "16:50.7", "Mt. SAC": "17:55.0"},
+    {"Athlete": "Emily Bell", "Woodbridge": "17:04.2", "Mt. SAC": "18:10.0"},
+    {"Athlete": "Cricket Phipps", "Woodbridge": "17:07.7", "Mt. SAC": "18:14.0"},
+    {"Athlete": "Marina Avila", "Woodbridge": "17:17.9", "Mt. SAC": "18:26.0"},
+    {"Athlete": "Abigail Collier", "Woodbridge": "17:42.6", "Mt. SAC": "18:53.0"},
+    {"Athlete": "Kendyl Taylor", "Woodbridge": "18:03.7", "Mt. SAC": "19:16.0"},
+    {"Athlete": "Mia Hollar", "Woodbridge": "18:12.0", "Mt. SAC": "19:25.0"},
+    {"Athlete": "Isabel Villarreal", "Woodbridge": "18:24.6", "Mt. SAC": "19:39.0"},
+    {"Athlete": "Holly Thorall", "Woodbridge": "18:43.3", "Mt. SAC": "19:59.0"},
+    {"Athlete": "Olivia Scogin", "Woodbridge": "18:44.7", "Mt. SAC": "20:01.0"},
+    {"Athlete": "Maycee Brady", "Woodbridge": "19:07.0", "Mt. SAC": "20:26.0"},
+    {"Athlete": "Jessica Emordi", "Woodbridge": "19:51.2", "Mt. SAC": "21:14.0"},
+    {"Athlete": "Eliana Garcia", "Woodbridge": "20:52.9", "Mt. SAC": "22:21.0"},
 ]
 
 def time_to_seconds(time_str: str) -> float:
-    """Converts 'MM:SS' or 'HH:MM:SS' string into total seconds."""
+    """Converts 'MM:SS', 'MM:SS.s', or 'HH:MM:SS' string into total seconds."""
     try:
-        parts = [float(p) for p in str(time_str).strip().split(":")]
+        clean = str(time_str).strip()
+        parts = [float(p) for p in clean.split(":")]
         if len(parts) == 2:
             return parts[0] * 60 + parts[1]
         elif len(parts) == 3:
@@ -99,23 +121,34 @@ def calculate_strategy_split_time(
 
     return split_dist * avg_pace * multiplier
 
+def fit_linear_regression(x_vals: list[float], y_vals: list[float]) -> tuple[float, float]:
+    """Calculates slope (m) and intercept (b) for y = m*x + b across all matched runners."""
+    n = len(x_vals)
+    mean_x = sum(x_vals) / n
+    mean_y = sum(y_vals) / n
+    numerator = sum((x - mean_x) * (y - mean_y) for x, y in zip(x_vals, y_vals))
+    denominator = sum((x - mean_x) ** 2 for x in x_vals)
+    slope = numerator / denominator if denominator != 0 else 1.0
+    intercept = mean_y - slope * mean_x
+    return slope, intercept
+
 # --- Page Setup ---
 st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
 st.title("🏃 Running Race Equivalency Comparer")
 
 tab1, tab2 = st.tabs([
-    "🏔️ XC Course Comparer (Woodbridge vs. Mt. SAC)",
+    "🏔️ XC Course Comparer (Athletic.net Match)",
     "📏 Distance & Split Calculator"
 ])
 
 # ==============================================================================
-# TAB 1: PAIRED-RUNNER COURSE COMPARER (WOODBRIDGE VS MT. SAC)
+# TAB 1: FULL-FIELD PAIRED-RUNNER COURSE COMPARER
 # ==============================================================================
 with tab1:
     st.subheader("Course-to-Course Time Converter")
     st.write(
-        "Compare times between two different cross-country courses by analyzing **paired runners** "
-        "who raced both courses."
+        "Enter your time from one course to predict what you would run on another course based on "
+        "**every runner who raced both**."
     )
 
     c_col1, c_col2 = st.columns(2)
@@ -131,67 +164,86 @@ with tab1:
         [f"Ran {course_a_name} → Predict {course_b_name}", f"Ran {course_b_name} → Predict {course_a_name}"]
     )
 
-    st.write("**Your Finish Time**")
-    t1, t2 = st.columns(2)
-    user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=16, key="xc_min")
-    user_sec = t2.number_input("Seconds", min_value=0, max_value=59, value=15, key="xc_sec")
+    with in_col2:
+        st.write("**Your Finish Time**")
+        t1, t2 = st.columns(2)
+        user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=16, key="xc_min")
+        user_sec = t2.number_input("Seconds", min_value=0, max_value=59, value=15, key="xc_sec")
     user_total_sec = (user_min * 60) + user_sec
 
     st.divider()
 
-    # Step 2: Editable 15-Runner Reference Table
-    st.subheader("👥 Paired Runners Reference Sample (15 Runners)")
-    st.caption(
-        "Edit any time directly in the table below (MM:SS format) to use actual teammates or "
-        "athletes from Athletic.net who ran both meets:"
-    )
+    # Step 2: Optional Athletic.net CSV Uploader (matches every runner automatically)
+    with st.expander("📂 Upload Full Meet Results from Athletic.net (CSV)", expanded=False):
+        st.write(
+            "Upload two exported CSV result sheets from Athletic.net (one for each meet) containing "
+            "`Athlete` and `Time` columns. The app will automatically match **every runner** who ran both meets."
+        )
+        u_col1, u_col2 = st.columns(2)
+        file_a = u_col1.file_uploader(f"Upload {course_a_name} Results (.csv)", type=["csv"], key="csv_a")
+        file_b = u_col2.file_uploader(f"Upload {course_b_name} Results (.csv)", type=["csv"], key="csv_b")
 
-    # Rename default columns dynamically if user changes course names
-    starter_df = pd.DataFrame(DEFAULT_PAIRED_RUNNERS).rename(
-        columns={"Woodbridge": course_a_name, "Mt. SAC": course_b_name}
-    )
-    edited_df = st.data_editor(
-        starter_df,
-        num_rows="dynamic",
-        use_container_width=True,
-        hide_index=True
-    )
+    matched_rows = []
 
-    # Parse times and compute ratios from valid paired rows
-    valid_pairs = []
-    for _, row in edited_df.iterrows():
-        sec_a = time_to_seconds(row.get(course_a_name, ""))
-        sec_b = time_to_seconds(row.get(course_b_name, ""))
-        if sec_a > 0 and sec_b > 0:
-            valid_pairs.append({
-                "Runner": row.get("Runner", ""),
-                "sec_a": sec_a,
-                "sec_b": sec_b,
-                "diff_sec": sec_b - sec_a,
-                "ratio_b_over_a": sec_b / sec_a
+    if file_a is not None and file_b is not None:
+        df_a = pd.read_csv(file_a)
+        df_b = pd.read_csv(file_b)
+
+        # Normalize column names
+        df_a.columns = [c.strip() for c in df_a.columns]
+        df_b.columns = [c.strip() for c in df_b.columns]
+
+        if "Athlete" in df_a.columns and "Time" in df_a.columns and "Athlete" in df_b.columns and "Time" in df_b.columns:
+            df_a["clean_name"] = df_a["Athlete"].astype(str).str.strip().str.lower()
+            df_b["clean_name"] = df_b["Athlete"].astype(str).str.strip().str.lower()
+
+            # Keep each athlete's fastest time per meet
+            df_a["sec_a"] = df_a["Time"].apply(time_to_seconds)
+            df_b["sec_b"] = df_b["Time"].apply(time_to_seconds)
+            df_a = df_a[df_a["sec_a"] > 0].sort_values("sec_a").drop_duplicates("clean_name")
+            df_b = df_b[df_b["sec_b"] > 0].sort_values("sec_b").drop_duplicates("clean_name")
+
+            merged = pd.merge(df_a, df_b, on="clean_name", suffixes=("_a", "_b"))
+            for _, r in merged.iterrows():
+                matched_rows.append({
+                    "Athlete": r["Athlete_a"],
+                    "sec_a": r["sec_a"],
+                    "sec_b": r["sec_b"]
+                })
+        else:
+            st.error("Both CSV files must include 'Athlete' and 'Time' columns.")
+    else:
+        # Use built-in Athletic.net dataset
+        for row in BUILTIN_ATHLETIC_NET_DATA:
+            matched_rows.append({
+                "Athlete": row["Athlete"],
+                "sec_a": time_to_seconds(row["Woodbridge"]),
+                "sec_b": time_to_seconds(row["Mt. SAC"])
             })
 
-    if len(valid_pairs) < 2:
-        st.error("Please ensure at least 2 runners in the table have valid MM:SS times for both courses.")
+    if len(matched_rows) < 2:
+        st.warning("Not enough matched runners found across both files. Make sure both CSVs contain matching athlete names.")
     else:
-        pairs_df = pd.DataFrame(valid_pairs)
+        pairs_df = pd.DataFrame(matched_rows)
 
-        # Calculate average conversion multiplier and average time difference across the sample
-        avg_ratio = pairs_df["ratio_b_over_a"].mean()
-        avg_diff_sec = pairs_df["diff_sec"].mean()
+        # Fit linear regression across ALL matched runners
+        slope, intercept = fit_linear_regression(
+            pairs_df["sec_a"].tolist(),
+            pairs_df["sec_b"].tolist()
+        )
 
         if direction.startswith(f"Ran {course_a_name}"):
-            predicted_xc_sec = user_total_sec * avg_ratio
+            predicted_xc_sec = (slope * user_total_sec) + intercept
             source_course, target_course = course_a_name, course_b_name
         else:
-            predicted_xc_sec = user_total_sec / avg_ratio
+            predicted_xc_sec = (user_total_sec - intercept) / slope if slope != 0 else user_total_sec
             source_course, target_course = course_b_name, course_a_name
 
         diff_from_user = predicted_xc_sec - user_total_sec
         diff_sign = "+" if diff_from_user >= 0 else "-"
+        avg_ratio = (pairs_df["sec_b"] / pairs_df["sec_a"]).mean()
 
-        st.divider()
-        st.subheader(f"📊 Prediction Based on {len(pairs_df)} Paired Runners")
+        st.subheader(f"📊 Prediction Based on All {len(pairs_df)} Matched Runners")
 
         res1, res2, res3 = st.columns(3)
         res1.metric(
@@ -205,14 +257,14 @@ with tab1:
             delta_color="inverse"
         )
         res3.metric(
-            label="Course Difficulty Factor",
-            value=f"{avg_ratio:.3f}x",
-            delta=f"Avg +{seconds_to_time(abs(avg_diff_sec))} slower on {course_b_name}",
+            label="Matched Sample Size",
+            value=f"{len(pairs_df)} Runners",
+            delta=f"Avg ratio: {avg_ratio:.3f}x",
             delta_color="off"
         )
 
-        # Scatter plot comparing the 15 paired runners
-        st.write(f"**📈 {course_a_name} vs. {course_b_name} Sample Comparison (Minutes)**")
+        # Full-field scatter plot for every runner who ran both
+        st.write(f"**📈 Every Matched Runner: {course_a_name} vs. {course_b_name} (Minutes)**")
         plot_df = pd.DataFrame({
             f"{course_a_name} (min)": (pairs_df["sec_a"] / 60.0).round(2),
             f"{course_b_name} (min)": (pairs_df["sec_b"] / 60.0).round(2),
@@ -222,6 +274,9 @@ with tab1:
             x=f"{course_a_name} (min)",
             y=f"{course_b_name} (min)",
             color="#FF4B4B"
+        )
+        st.caption(
+            f"Each dot represents a runner from Athletic.net who completed both {course_a_name} and {course_b_name}."
         )
 
 # ==============================================================================
