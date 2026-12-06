@@ -943,7 +943,11 @@ def generate_day_by_day_training_plan(
 # ==============================================================================
 # PAGE SETUP & DARK BLUE/BLACK THEME
 # ==============================================================================
-st.set_page_config(page_title="Race Time Comparer Pro", page_icon="🏃", layout="centered")
+st.set_page_config(
+    page_title="California Cross Country Race Time Comparer & XC Team Scorer",
+    page_icon="🏃",
+    layout="centered"
+)
 
 st.markdown(
     """
@@ -1164,7 +1168,11 @@ with st.sidebar:
                     admin_set_subscription(int(target_uid), False)
                     st.rerun()
 
-st.title("🏃 Running Race Equivalency Comparer")
+st.title("🏃 California Cross Country Race Time Comparer & Team Scorer")
+st.markdown(
+    "Convert high school cross country race times across Woodbridge, Mt. SAC, Woodward Park, and 25+ California courses. "
+    "Simulate CIF team scores, view Top 50 leaderboards, build day-by-day training plans, and track workout progress."
+)
 
 tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "🏔️ CA Course Comparer",
