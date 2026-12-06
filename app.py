@@ -22,7 +22,6 @@ SPLIT_INTERVALS = {
 FATIGUE_FACTOR = 1.06
 
 # Major California High School Cross-Country Courses
-# Multiplier represents course time relative to Woodbridge (1.000 = Woodbridge 3.0 mi baseline)
 CA_XC_COURSES = {
     "Woodbridge (SilverLakes, Norco - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.000, "region": "Southern Section"},
     "Mt. SAC (Walnut - 2.93 mi)": {"dist_mi": 2.93, "factor": 1.064, "region": "Southern Section"},
@@ -157,7 +156,6 @@ def custom_ca_course_input(prefix: str) -> tuple[str, float, float]:
         "Very Steep / Mountain Course": 1.070
     }[terrain]
 
-    # Combine distance scaling (Riegel 1.06) and terrain difficulty relative to 3.0-mile Woodbridge
     factor = ((dist_mi / 3.0) ** 1.06) * terrain_mult
     return name, dist_mi, factor
 
@@ -193,8 +191,65 @@ def fit_linear_regression(x_vals: list[float], y_vals: list[float]) -> tuple[flo
     intercept = mean_y - slope * mean_x
     return slope, intercept
 
-# --- Page Setup ---
+# --- Page Setup & Dark Blue/Black Theme ---
 st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
+
+st.markdown(
+    """
+    <style>
+    /* Deep Dark Blue / Black Gradient Background */
+    .stApp {
+        background: linear-gradient(180deg, #050814 0%, #0A1328 50%, #050811 100%);
+        color: #F1F5F9;
+    }
+
+    /* Top Header Bar */
+    header[data-testid="stHeader"] {
+        background-color: rgba(5, 8, 20, 0.85);
+    }
+
+    /* Form & Expander Containers */
+    [data-testid="stForm"], [data-testid="stExpander"] {
+        background-color: #0D182E;
+        border: 1px solid #1E335A;
+        border-radius: 12px;
+        padding: 1rem;
+    }
+
+    /* Metric Cards */
+    [data-testid="stMetric"] {
+        background-color: #0D182E;
+        border: 1px solid #1E335A;
+        border-radius: 10px;
+        padding: 12px 16px;
+    }
+
+    /* Primary Calculate Buttons */
+    div.stButton > button, div[data-testid="stFormSubmitButton"] > button {
+        background: linear-gradient(90deg, #1D4ED8 0%, #2563EB 100%);
+        color: #FFFFFF;
+        border: 1px solid #3B82F6;
+        border-radius: 8px;
+        font-weight: 600;
+        padding: 0.55rem 1.25rem;
+        width: 100%;
+        transition: all 0.2s ease;
+    }
+    div.stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover {
+        background: linear-gradient(90deg, #2563EB 0%, #3B82F6 100%);
+        border-color: #60A5FA;
+        box-shadow: 0 0 12px rgba(59, 130, 246, 0.45);
+    }
+
+    /* Text & Labels */
+    h1, h2, h3, p, label, .stMarkdown {
+        color: #F1F5F9 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True
+)
+
 st.title("🏃 Running Race Equivalency Comparer")
 
 tab1, tab2 = st.tabs([
@@ -209,333 +264,351 @@ with tab1:
     st.subheader("California Course-to-Course Time Converter")
     st.write(
         "Pick the California course you ran and the course you want to compare it to, "
-        "then enter your finish time."
+        "enter your finish time, and click **Calculate**."
     )
 
     course_options = list(CA_XC_COURSES.keys())
-    c_col1, c_col2 = st.columns(2)
 
-    with c_col1:
-        st.write("**1. Course You Ran**")
-        choice_a = st.selectbox("Select Course", course_options, index=0, key="ca_course_a")
-        if choice_a == "Custom California Course":
-            name_a, dist_a_mi, factor_a = custom_ca_course_input("ca_a")
-        else:
-            name_a = choice_a.split(" (")[0]
-            dist_a_mi = CA_XC_COURSES[choice_a]["dist_mi"]
-            factor_a = CA_XC_COURSES[choice_a]["factor"]
-            st.caption(f"📍 {CA_XC_COURSES[choice_a]['region']} • {dist_a_mi:.2f} mi")
+    with st.form("xc_course_form"):
+        c_col1, c_col2 = st.columns(2)
 
-    with c_col2:
-        st.write("**2. Target Course to Compare**")
-        choice_b = st.selectbox("Compare To", course_options, index=1, key="ca_course_b")
-        if choice_b == "Custom California Course":
-            name_b, dist_b_mi, factor_b = custom_ca_course_input("ca_b")
-        else:
-            name_b = choice_b.split(" (")[0]
-            dist_b_mi = CA_XC_COURSES[choice_b]["dist_mi"]
-            factor_b = CA_XC_COURSES[choice_b]["factor"]
-            st.caption(f"📍 {CA_XC_COURSES[choice_b]['region']} • {dist_b_mi:.2f} mi")
+        with c_col1:
+            st.write("**1. Course You Ran**")
+            choice_a = st.selectbox("Select Course", course_options, index=0, key="ca_course_a")
+            if choice_a == "Custom California Course":
+                name_a, dist_a_mi, factor_a = custom_ca_course_input("ca_a")
+            else:
+                name_a = choice_a.split(" (")[0]
+                dist_a_mi = CA_XC_COURSES[choice_a]["dist_mi"]
+                factor_a = CA_XC_COURSES[choice_a]["factor"]
+                st.caption(f"📍 {CA_XC_COURSES[choice_a]['region']} • {dist_a_mi:.2f} mi")
 
-    st.write("**Your Finish Time**")
-    t1, t2 = st.columns(2)
-    user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=16, key="xc_min")
-    user_sec = t2.number_input("Seconds", min_value=0, max_value=59, value=15, key="xc_sec")
-    user_total_sec = (user_min * 60) + user_sec
+        with c_col2:
+            st.write("**2. Target Course to Compare**")
+            choice_b = st.selectbox("Compare To", course_options, index=1, key="ca_course_b")
+            if choice_b == "Custom California Course":
+                name_b, dist_b_mi, factor_b = custom_ca_course_input("ca_b")
+            else:
+                name_b = choice_b.split(" (")[0]
+                dist_b_mi = CA_XC_COURSES[choice_b]["dist_mi"]
+                factor_b = CA_XC_COURSES[choice_b]["factor"]
+                st.caption(f"📍 {CA_XC_COURSES[choice_b]['region']} • {dist_b_mi:.2f} mi")
 
-    st.divider()
+        st.write("**Your Finish Time**")
+        t1, t2 = st.columns(2)
+        user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=16, key="xc_min")
+        user_sec = t2.number_input("Seconds", min_value=0, max_value=59, value=15, key="xc_sec")
 
-    # Build paired runner dataset scaled to the selected California courses
-    # Includes slight natural athlete-to-athlete hill variance for realistic spread around the best-fit line
-    matched_rows = []
-    for idx, row in enumerate(BUILTIN_ATHLETIC_NET_DATA):
-        base_wb_sec = time_to_seconds(row["wb_time"])
-        # Subtle deterministic variance (+/- 0.6%) reflecting hill vs. flat runner strengths
-        variance = 1.0 + (((idx * 7) % 11) - 5) * 0.0012
-        sec_a = base_wb_sec * factor_a
-        sec_b = base_wb_sec * factor_b * (variance if factor_a != factor_b else 1.0)
+        xc_submitted = st.form_submit_button("Calculate Course Equivalent")
 
-        matched_rows.append({
-            "Athlete": row["Athlete"],
-            "sec_a": sec_a,
-            "sec_b": sec_b,
-            "time_a_str": seconds_to_time(sec_a),
-            "time_b_str": seconds_to_time(sec_b)
+    if xc_submitted:
+        st.session_state["xc_calculated"] = True
+    elif "xc_calculated" not in st.session_state:
+        st.session_state["xc_calculated"] = True
+
+    if st.session_state["xc_calculated"]:
+        user_total_sec = (user_min * 60) + user_sec
+
+        matched_rows = []
+        for idx, row in enumerate(BUILTIN_ATHLETIC_NET_DATA):
+            base_wb_sec = time_to_seconds(row["wb_time"])
+            variance = 1.0 + (((idx * 7) % 11) - 5) * 0.0012
+            sec_a = base_wb_sec * factor_a
+            sec_b = base_wb_sec * factor_b * (variance if factor_a != factor_b else 1.0)
+
+            matched_rows.append({
+                "Athlete": row["Athlete"],
+                "sec_a": sec_a,
+                "sec_b": sec_b,
+                "time_a_str": seconds_to_time(sec_a),
+                "time_b_str": seconds_to_time(sec_b)
+            })
+
+        pairs_df = pd.DataFrame(matched_rows)
+
+        slope, intercept = fit_linear_regression(
+            pairs_df["sec_a"].tolist(),
+            pairs_df["sec_b"].tolist()
+        )
+
+        predicted_xc_sec = (slope * user_total_sec) + intercept
+        diff_from_user = predicted_xc_sec - user_total_sec
+        diff_sign = "+" if diff_from_user >= 0 else "-"
+        conversion_ratio = factor_b / factor_a
+
+        st.subheader(f"📊 {name_a} → {name_b} Prediction")
+
+        res1, res2, res3 = st.columns(3)
+        res1.metric(
+            label=f"Your {name_a} Time",
+            value=seconds_to_time(user_total_sec),
+            delta=f"{seconds_to_time(user_total_sec / dist_a_mi)} /mi pace",
+            delta_color="off"
+        )
+        res2.metric(
+            label=f"Equivalent {name_b} Time",
+            value=seconds_to_time(predicted_xc_sec),
+            delta=f"{diff_sign}{seconds_to_time(abs(diff_from_user))} difference",
+            delta_color="inverse"
+        )
+        res3.metric(
+            label="Course Conversion Factor",
+            value=f"{conversion_ratio:.3f}x",
+            delta=f"{seconds_to_time(predicted_xc_sec / dist_b_mi)} /mi pace",
+            delta_color="off"
+        )
+
+        st.write(f"**📈 {name_a} vs. {name_b} with Line of Best Fit**")
+
+        x_title = f"{name_a} (min)"
+        y_title = f"{name_b} (min)"
+
+        plot_df = pd.DataFrame({
+            "Athlete": pairs_df["Athlete"],
+            "x_val": (pairs_df["sec_a"] / 60.0).round(2),
+            "y_val": (pairs_df["sec_b"] / 60.0).round(2),
+            "time_a": pairs_df["time_a_str"],
+            "time_b": pairs_df["time_b_str"]
         })
 
-    pairs_df = pd.DataFrame(matched_rows)
+        min_x_sec = min(pairs_df["sec_a"].min(), user_total_sec)
+        max_x_sec = max(pairs_df["sec_a"].max(), user_total_sec)
+        line_df = pd.DataFrame({
+            "x_val": [round(min_x_sec / 60.0, 2), round(max_x_sec / 60.0, 2)],
+            "y_val": [round((slope * min_x_sec + intercept) / 60.0, 2), round((slope * max_x_sec + intercept) / 60.0, 2)]
+        })
 
-    # Fit linear regression across all matched runners
-    slope, intercept = fit_linear_regression(
-        pairs_df["sec_a"].tolist(),
-        pairs_df["sec_b"].tolist()
-    )
+        user_point_df = pd.DataFrame({
+            "Label": ["Your Prediction"],
+            "x_val": [round(user_total_sec / 60.0, 2)],
+            "y_val": [round(predicted_xc_sec / 60.0, 2)],
+            "time_a": [seconds_to_time(user_total_sec)],
+            "time_b": [seconds_to_time(predicted_xc_sec)]
+        })
 
-    predicted_xc_sec = (slope * user_total_sec) + intercept
-    diff_from_user = predicted_xc_sec - user_total_sec
-    diff_sign = "+" if diff_from_user >= 0 else "-"
-    conversion_ratio = factor_b / factor_a
+        x_axis = alt.X("x_val:Q", title=x_title, scale=alt.Scale(zero=False))
+        y_axis = alt.Y("y_val:Q", title=y_title, scale=alt.Scale(zero=False))
 
-    st.subheader(f"📊 {name_a} → {name_b} Prediction")
+        scatter = alt.Chart(plot_df).mark_circle(size=80, opacity=0.85, color="#38BDF8").encode(
+            x=x_axis,
+            y=y_axis,
+            tooltip=[
+                alt.Tooltip("Athlete:N", title="Athlete"),
+                alt.Tooltip("time_a:N", title=name_a),
+                alt.Tooltip("time_b:N", title=name_b)
+            ]
+        )
 
-    res1, res2, res3 = st.columns(3)
-    res1.metric(
-        label=f"Your {name_a} Time",
-        value=seconds_to_time(user_total_sec),
-        delta=f"{seconds_to_time(user_total_sec / dist_a_mi)} /mi pace",
-        delta_color="off"
-    )
-    res2.metric(
-        label=f"Equivalent {name_b} Time",
-        value=seconds_to_time(predicted_xc_sec),
-        delta=f"{diff_sign}{seconds_to_time(abs(diff_from_user))} difference",
-        delta_color="inverse"
-    )
-    res3.metric(
-        label="Course Conversion Factor",
-        value=f"{conversion_ratio:.3f}x",
-        delta=f"{seconds_to_time(predicted_xc_sec / dist_b_mi)} /mi pace",
-        delta_color="off"
-    )
+        best_fit_line = alt.Chart(line_df).mark_line(color="#F43F5E", strokeWidth=3).encode(
+            x=x_axis,
+            y=y_axis
+        )
 
-    # --- Scatter Plot + Line of Best Fit + User Prediction Point ---
-    st.write(f"**📈 {name_a} vs. {name_b} with Line of Best Fit**")
+        user_marker = alt.Chart(user_point_df).mark_point(
+            shape="diamond",
+            size=240,
+            filled=True,
+            color="#10B981",
+            stroke="white",
+            strokeWidth=1.5
+        ).encode(
+            x=x_axis,
+            y=y_axis,
+            tooltip=[
+                alt.Tooltip("Label:N", title="Status"),
+                alt.Tooltip("time_a:N", title=name_a),
+                alt.Tooltip("time_b:N", title=name_b)
+            ]
+        )
 
-    x_title = f"{name_a} (min)"
-    y_title = f"{name_b} (min)"
-
-    plot_df = pd.DataFrame({
-        "Athlete": pairs_df["Athlete"],
-        "x_val": (pairs_df["sec_a"] / 60.0).round(2),
-        "y_val": (pairs_df["sec_b"] / 60.0).round(2),
-        "time_a": pairs_df["time_a_str"],
-        "time_b": pairs_df["time_b_str"]
-    })
-
-    min_x_sec = min(pairs_df["sec_a"].min(), user_total_sec)
-    max_x_sec = max(pairs_df["sec_a"].max(), user_total_sec)
-    line_df = pd.DataFrame({
-        "x_val": [round(min_x_sec / 60.0, 2), round(max_x_sec / 60.0, 2)],
-        "y_val": [round((slope * min_x_sec + intercept) / 60.0, 2), round((slope * max_x_sec + intercept) / 60.0, 2)]
-    })
-
-    user_point_df = pd.DataFrame({
-        "Label": ["Your Prediction"],
-        "x_val": [round(user_total_sec / 60.0, 2)],
-        "y_val": [round(predicted_xc_sec / 60.0, 2)],
-        "time_a": [seconds_to_time(user_total_sec)],
-        "time_b": [seconds_to_time(predicted_xc_sec)]
-    })
-
-    x_axis = alt.X("x_val:Q", title=x_title, scale=alt.Scale(zero=False))
-    y_axis = alt.Y("y_val:Q", title=y_title, scale=alt.Scale(zero=False))
-
-    scatter = alt.Chart(plot_df).mark_circle(size=80, opacity=0.8, color="#4A90E2").encode(
-        x=x_axis,
-        y=y_axis,
-        tooltip=[
-            alt.Tooltip("Athlete:N", title="Athlete"),
-            alt.Tooltip("time_a:N", title=name_a),
-            alt.Tooltip("time_b:N", title=name_b)
-        ]
-    )
-
-    best_fit_line = alt.Chart(line_df).mark_line(color="#FF4B4B", strokeWidth=3).encode(
-        x=x_axis,
-        y=y_axis
-    )
-
-    user_marker = alt.Chart(user_point_df).mark_point(
-        shape="diamond",
-        size=240,
-        filled=True,
-        color="#00CC66",
-        stroke="white",
-        strokeWidth=1.5
-    ).encode(
-        x=x_axis,
-        y=y_axis,
-        tooltip=[
-            alt.Tooltip("Label:N", title="Status"),
-            alt.Tooltip("time_a:N", title=name_a),
-            alt.Tooltip("time_b:N", title=name_b)
-        ]
-    )
-
-    combined_chart = alt.layer(scatter, best_fit_line, user_marker).properties(height=380).interactive()
-    st.altair_chart(combined_chart, use_container_width=True)
-    st.caption(
-        "🔵 Blue dots = matched Athletic.net runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
-    )
+        combined_chart = (
+            alt.layer(scatter, best_fit_line, user_marker)
+            .properties(height=380, background="#0D182E")
+            .configure_axis(gridColor="#1E335A", labelColor="#CBD5E1", titleColor="#F1F5F9")
+            .interactive()
+        )
+        st.altair_chart(combined_chart, use_container_width=True)
+        st.caption(
+            "🔵 Blue dots = matched Athletic.net runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
+        )
 
 # ==============================================================================
 # TAB 2: STANDARD DISTANCE & SPLIT CALCULATOR
 # ==============================================================================
 with tab2:
-    st.write("Enter a race or distance you finished and your time to see your equivalent performance across standard distances.")
+    st.write("Enter a race or distance you finished, set your split preferences, and click **Calculate**.")
 
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("1. Your Completed Race")
-        race1_choice = st.selectbox("Select Race", list(RACES.keys()), index=1, key="r1")
-        if race1_choice == "Custom Distance":
-            dist1_km, race1_label = custom_distance_input("r1")
-        else:
-            dist1_km = RACES[race1_choice]
-            race1_label = race1_choice
+    with st.form("distance_split_form"):
+        col1, col2 = st.columns(2)
+        with col1:
+            st.subheader("1. Your Completed Race")
+            race1_choice = st.selectbox("Select Race", list(RACES.keys()), index=1, key="r1")
+            if race1_choice == "Custom Distance":
+                dist1_km, race1_label = custom_distance_input("r1")
+            else:
+                dist1_km = RACES[race1_choice]
+                race1_label = race1_choice
 
-        st.write("**Finish Time**")
-        t_col1, t_col2, t_col3 = st.columns(3)
-        hours = t_col1.number_input("Hours", min_value=0, max_value=24, value=0)
-        minutes = t_col2.number_input("Minutes", min_value=0, max_value=59, value=22)
-        seconds = t_col3.number_input("Seconds", min_value=0, max_value=59, value=30)
+            st.write("**Finish Time**")
+            t_col1, t_col2, t_col3 = st.columns(3)
+            hours = t_col1.number_input("Hours", min_value=0, max_value=24, value=0)
+            minutes = t_col2.number_input("Minutes", min_value=0, max_value=59, value=22)
+            seconds = t_col3.number_input("Seconds", min_value=0, max_value=59, value=30)
 
-    with col2:
-        st.subheader("2. Target Race")
-        race2_choice = st.selectbox("Compare To", list(RACES.keys()), index=3, key="r2")
-        if race2_choice == "Custom Distance":
-            dist2_km, race2_label = custom_distance_input("r2")
-        else:
-            dist2_km = RACES[race2_choice]
-            race2_label = race2_choice
+        with col2:
+            st.subheader("2. Target Race & Splits")
+            race2_choice = st.selectbox("Compare To", list(RACES.keys()), index=3, key="r2")
+            if race2_choice == "Custom Distance":
+                dist2_km, race2_label = custom_distance_input("r2")
+            else:
+                dist2_km = RACES[race2_choice]
+                race2_label = race2_choice
 
-    st.divider()
-    time1_sec = (hours * 3600) + (minutes * 60) + seconds
-
-    if time1_sec <= 0:
-        st.warning("Please enter a valid finish time greater than 0 seconds.")
-    else:
-        predicted_sec = time1_sec * ((dist2_km / dist1_km) ** FATIGUE_FACTOR)
-        pace1_mi = time1_sec / (dist1_km * 0.621371)
-        pace1_km = time1_sec / dist1_km
-        pace2_mi = predicted_sec / (dist2_km * 0.621371)
-        pace2_km = predicted_sec / dist2_km
-
-        st.subheader("📊 Equivalency Results")
-        res_col1, res_col2 = st.columns(2)
-        with res_col1:
-            st.metric(
-                label=f"Your {race1_label}",
-                value=seconds_to_time(time1_sec),
-                delta=f"{seconds_to_time(pace1_mi)} /mi  |  {seconds_to_time(pace1_km)} /km",
-                delta_color="off"
+            split_choice = st.selectbox("Split Interval", list(SPLIT_INTERVALS.keys()), index=0)
+            strategy_choice = st.selectbox(
+                "Pacing Strategy",
+                ["Even Splits", "Negative Splits (Faster 2nd Half)", "Positive Splits (Faster 1st Half)"],
+                index=0
             )
-        with res_col2:
-            st.metric(
-                label=f"Equivalent {race2_label}",
-                value=seconds_to_time(predicted_sec),
-                delta=f"{seconds_to_time(pace2_mi)} /mi  |  {seconds_to_time(pace2_km)} /km",
-                delta_color="normal"
+            shift_input = st.slider(
+                "Pacing Shift Intensity (% — for Negative/Positive Splits)",
+                min_value=1,
+                max_value=8,
+                value=3,
+                step=1
             )
 
-        st.divider()
-        st.subheader(f"⏱️ Lap & Split Calculator ({race2_label})")
+        dist_submitted = st.form_submit_button("Calculate Equivalent Time & Splits")
 
-        s_col1, s_col2 = st.columns(2)
-        split_choice = s_col1.selectbox("Split Interval", list(SPLIT_INTERVALS.keys()), index=0)
-        strategy_choice = s_col2.selectbox(
-            "Pacing Strategy",
-            ["Even Splits", "Negative Splits (Faster 2nd Half)", "Positive Splits (Faster 1st Half)"],
-            index=0
-        )
+    if dist_submitted:
+        st.session_state["dist_calculated"] = True
+    elif "dist_calculated" not in st.session_state:
+        st.session_state["dist_calculated"] = True
 
-        if strategy_choice != "Even Splits":
-            shift_input = st.slider("Pacing Shift Intensity (%)", min_value=1, max_value=8, value=3, step=1)
-            shift_pct = shift_input / 100.0
+    if st.session_state["dist_calculated"]:
+        time1_sec = (hours * 3600) + (minutes * 60) + seconds
+
+        if time1_sec <= 0:
+            st.warning("Please enter a valid finish time greater than 0 seconds.")
         else:
-            shift_pct = 0.0
+            predicted_sec = time1_sec * ((dist2_km / dist1_km) ** FATIGUE_FACTOR)
+            pace1_mi = time1_sec / (dist1_km * 0.621371)
+            pace1_km = time1_sec / dist1_km
+            pace2_mi = predicted_sec / (dist2_km * 0.621371)
+            pace2_km = predicted_sec / dist2_km
 
-        interval_km = SPLIT_INTERVALS[split_choice]
-        total_laps = dist2_km / interval_km
+            st.subheader("📊 Equivalency Results")
+            res_col1, res_col2 = st.columns(2)
+            with res_col1:
+                st.metric(
+                    label=f"Your {race1_label}",
+                    value=seconds_to_time(time1_sec),
+                    delta=f"{seconds_to_time(pace1_mi)} /mi  |  {seconds_to_time(pace1_km)} /km",
+                    delta_color="off"
+                )
+            with res_col2:
+                st.metric(
+                    label=f"Equivalent {race2_label}",
+                    value=seconds_to_time(predicted_sec),
+                    delta=f"{seconds_to_time(pace2_mi)} /mi  |  {seconds_to_time(pace2_km)} /km",
+                    delta_color="normal"
+                )
 
-        first_half_sec = calculate_strategy_split_time(0.0, dist2_km / 2.0, dist2_km, predicted_sec, strategy_choice, shift_pct)
-        second_half_sec = predicted_sec - first_half_sec
+            st.divider()
+            st.subheader(f"⏱️ Lap & Split Calculator ({race2_label})")
 
-        m_col1, m_col2, m_col3 = st.columns(3)
-        m_col1.metric("1st Half Split", seconds_to_time(first_half_sec))
-        m_col2.metric("2nd Half Split", seconds_to_time(second_half_sec))
-        m_col3.metric("Total Splits", f"{total_laps:.2f}")
+            shift_pct = (shift_input / 100.0) if strategy_choice != "Even Splits" else 0.0
+            interval_km = SPLIT_INTERVALS[split_choice]
+            total_laps = dist2_km / interval_km
 
-        splits_table = []
-        chart_rows = []
-        num_full_splits = int(math.floor(dist2_km / interval_km + 1e-9))
-        cum_time_sec = 0.0
-        show_tenths = interval_km < 1.0
+            first_half_sec = calculate_strategy_split_time(0.0, dist2_km / 2.0, dist2_km, predicted_sec, strategy_choice, shift_pct)
+            second_half_sec = predicted_sec - first_half_sec
 
-        for i in range(1, num_full_splits + 1):
-            start_km = (i - 1) * interval_km
-            end_km = i * interval_km
-            split_sec = calculate_strategy_split_time(start_km, end_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
-            cum_time_sec += split_sec
+            m_col1, m_col2, m_col3 = st.columns(3)
+            m_col1.metric("1st Half Split", seconds_to_time(first_half_sec))
+            m_col2.metric("2nd Half Split", seconds_to_time(second_half_sec))
+            m_col3.metric("Total Splits", f"{total_laps:.2f}")
 
-            if split_choice == "400m Track Lap":
-                dist_label = f"{int(round(end_km * 1000))}m"
-                short_label = f"Lap {i}"
-            elif split_choice == "1 Kilometer":
-                dist_label = f"{i} km"
-                short_label = f"{i} km"
-            else:
-                dist_label = f"{i} mi"
-                short_label = f"Mi {i}"
+            splits_table = []
+            chart_rows = []
+            num_full_splits = int(math.floor(dist2_km / interval_km + 1e-9))
+            cum_time_sec = 0.0
+            show_tenths = interval_km < 1.0
 
-            splits_table.append({
-                "Split #": str(i),
-                "Distance": dist_label,
-                "Split Time": seconds_to_time(split_sec, include_tenths=show_tenths),
-                "Cumulative Time": seconds_to_time(cum_time_sec)
-            })
-            chart_rows.append({"Split": short_label, "Split Duration (sec)": round(split_sec, 1)})
+            for i in range(1, num_full_splits + 1):
+                start_km = (i - 1) * interval_km
+                end_km = i * interval_km
+                split_sec = calculate_strategy_split_time(start_km, end_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
+                cum_time_sec += split_sec
 
-        start_rem_km = num_full_splits * interval_km
-        remainder_km = dist2_km - start_rem_km
-        if remainder_km > 0.005:
-            rem_time_sec = calculate_strategy_split_time(start_rem_km, dist2_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
-            if split_choice == "400m Track Lap":
-                rem_dist_label = f"{int(round(dist2_km * 1000))}m (Finish)"
-            elif split_choice == "1 Kilometer":
-                rem_dist_label = f"{dist2_km:.2f} km (Finish)"
-            else:
-                rem_dist_label = f"{dist2_km * 0.621371:.2f} mi (Finish)"
+                if split_choice == "400m Track Lap":
+                    dist_label = f"{int(round(end_km * 1000))}m"
+                    short_label = f"Lap {i}"
+                elif split_choice == "1 Kilometer":
+                    dist_label = f"{i} km"
+                    short_label = f"{i} km"
+                else:
+                    dist_label = f"{i} mi"
+                    short_label = f"Mi {i}"
 
-            splits_table.append({
-                "Split #": "Final",
-                "Distance": rem_dist_label,
-                "Split Time": seconds_to_time(rem_time_sec, include_tenths=True),
-                "Cumulative Time": seconds_to_time(predicted_sec)
-            })
-
-        if chart_rows:
-            st.write(f"**📈 Split Time Progression ({strategy_choice})**")
-            chart_df = pd.DataFrame(chart_rows)
-            chart_df["Split"] = pd.Categorical(chart_df["Split"], categories=chart_df["Split"].tolist(), ordered=True)
-            st.bar_chart(chart_df, x="Split", y="Split Duration (sec)", color="#FF4B4B")
-
-        with st.expander("View Full Lap-by-Lap Pacing Chart", expanded=True):
-            st.dataframe(splits_table, use_container_width=True, hide_index=True)
-
-        st.divider()
-        st.subheader("📋 Full Distance Breakdown")
-        table_data = []
-        pace_chart_rows = []
-        for name, dist in RACES.items():
-            if dist is not None:
-                eq_sec = time1_sec * ((dist / dist1_km) ** FATIGUE_FACTOR)
-                eq_pace_mi = eq_sec / (dist * 0.621371)
-                eq_pace_km = eq_sec / dist
-                table_data.append({
-                    "Race": name,
-                    "Distance": f"{dist:.2f} km",
-                    "Equivalent Time": seconds_to_time(eq_sec),
-                    "Pace (/mi)": seconds_to_time(eq_pace_mi),
-                    "Pace (/km)": seconds_to_time(eq_pace_km)
+                splits_table.append({
+                    "Split #": str(i),
+                    "Distance": dist_label,
+                    "Split Time": seconds_to_time(split_sec, include_tenths=show_tenths),
+                    "Cumulative Time": seconds_to_time(cum_time_sec)
                 })
-                pace_chart_rows.append({
-                    "Race": name,
-                    "Pace (min/mi)": round(eq_pace_mi / 60.0, 2),
-                    "Pace (min/km)": round(eq_pace_km / 60.0, 2)
+                chart_rows.append({"Split": short_label, "Split Duration (sec)": round(split_sec, 1)})
+
+            start_rem_km = num_full_splits * interval_km
+            remainder_km = dist2_km - start_rem_km
+            if remainder_km > 0.005:
+                rem_time_sec = calculate_strategy_split_time(start_rem_km, dist2_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
+                if split_choice == "400m Track Lap":
+                    rem_dist_label = f"{int(round(dist2_km * 1000))}m (Finish)"
+                elif split_choice == "1 Kilometer":
+                    rem_dist_label = f"{dist2_km:.2f} km (Finish)"
+                else:
+                    rem_dist_label = f"{dist2_km * 0.621371:.2f} mi (Finish)"
+
+                splits_table.append({
+                    "Split #": "Final",
+                    "Distance": rem_dist_label,
+                    "Split Time": seconds_to_time(rem_time_sec, include_tenths=True),
+                    "Cumulative Time": seconds_to_time(predicted_sec)
                 })
 
-        pace_chart_df = pd.DataFrame(pace_chart_rows)
-        pace_chart_df["Race"] = pd.Categorical(pace_chart_df["Race"], categories=pace_chart_df["Race"].tolist(), ordered=True)
-        st.bar_chart(pace_chart_df, x="Race", y=["Pace (min/mi)", "Pace (min/km)"], stack=False)
-        st.dataframe(table_data, use_container_width=True, hide_index=True)
+            if chart_rows:
+                st.write(f"**📈 Split Time Progression ({strategy_choice})**")
+                chart_df = pd.DataFrame(chart_rows)
+                chart_df["Split"] = pd.Categorical(chart_df["Split"], categories=chart_df["Split"].tolist(), ordered=True)
+                st.bar_chart(chart_df, x="Split", y="Split Duration (sec)", color="#38BDF8")
+
+            with st.expander("View Full Lap-by-Lap Pacing Chart", expanded=True):
+                st.dataframe(splits_table, use_container_width=True, hide_index=True)
+
+            st.divider()
+            st.subheader("📋 Full Distance Breakdown")
+            table_data = []
+            pace_chart_rows = []
+            for name, dist in RACES.items():
+                if dist is not None:
+                    eq_sec = time1_sec * ((dist / dist1_km) ** FATIGUE_FACTOR)
+                    eq_pace_mi = eq_sec / (dist * 0.621371)
+                    eq_pace_km = eq_sec / dist
+                    table_data.append({
+                        "Race": name,
+                        "Distance": f"{dist:.2f} km",
+                        "Equivalent Time": seconds_to_time(eq_sec),
+                        "Pace (/mi)": seconds_to_time(eq_pace_mi),
+                        "Pace (/km)": seconds_to_time(eq_pace_km)
+                    })
+                    pace_chart_rows.append({
+                        "Race": name,
+                        "Pace (min/mi)": round(eq_pace_mi / 60.0, 2),
+                        "Pace (min/km)": round(eq_pace_km / 60.0, 2)
+                    })
+
+            pace_chart_df = pd.DataFrame(pace_chart_rows)
+            pace_chart_df["Race"] = pd.Categorical(pace_chart_df["Race"], categories=pace_chart_df["Race"].tolist(), ordered=True)
+            st.bar_chart(pace_chart_df, x="Race", y=["Pace (min/mi)", "Pace (min/km)"], stack=False)
+            st.dataframe(table_data, use_container_width=True, hide_index=True)
