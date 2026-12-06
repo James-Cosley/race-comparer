@@ -1,9 +1,208 @@
 import streamlit as st
 import math
+import sqlite3
+import hashlib
+import secrets
+from datetime import date
 import pandas as pd
 import altair as alt
 
-# Standard road/track race distances in kilometers
+try:
+    import requests
+except ImportError:
+    requests = None
+
+# ==============================================================================
+# DATABASE & ACCOUNT PERSISTENCE (SQLite)
+# ==============================================================================
+DB_PATH = "running_pro.db"
+
+def get_db_connection():
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    conn = get_db_connection()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT UNIQUE NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            is_subscribed INTEGER DEFAULT 0,
+            stripe_customer_id TEXT DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS user_teams (
+            user_id INTEGER PRIMARY KEY,
+            team_name TEXT NOT NULL,
+            division TEXT NOT NULL,
+            source_course TEXT NOT NULL,
+            r1 TEXT, r2 TEXT, r3 TEXT, r4 TEXT, r5 TEXT, r6 TEXT, r7 TEXT,
+            FOREIGN KEY(user_id) REFERENCES users(id)
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS workout_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            workout_date TEXT NOT NULL,
+            workout_type TEXT NOT NULL,
+            distance_mi REAL NOT NULL,
+            duration_sec REAL NOT NULL,
+            pace_min_per_mi REAL NOT NULL,
+            notes TEXT,
+            FOREIGN KEY(user_id) REFERENCES users(id)
+        )
+    """)
+    conn.commit()
+    conn.close()
+
+def hash_password(password: str, salt: str = None) -> str:
+    if salt is None:
+        salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return f"{salt}${digest}"
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    try:
+        salt, _ = stored_hash.split("$", 1)
+        return hash_password(password, salt) == stored_hash
+    except ValueError:
+        return False
+
+def verify_stripe_subscription(email: str) -> tuple[bool, str]:
+    """
+    Checks Stripe API for an active $1/month subscription matching the user's email
+    when STRIPE_SECRET_KEY is configured in st.secrets.
+    """
+    stripe_key = st.secrets.get("STRIPE_SECRET_KEY", "") if hasattr(st, "secrets") else ""
+    if not stripe_key or requests is None:
+        return False, "Stripe API key not configured in secrets.toml"
+
+    try:
+        headers = {"Authorization": f"Bearer {stripe_key}"}
+        cust_resp = requests.get(
+            "https://api.stripe.com/v1/customers",
+            headers=headers,
+            params={"email": email, "limit": 3},
+            timeout=8
+        )
+        cust_data = cust_resp.json().get("data", [])
+        for cust in cust_data:
+            sub_resp = requests.get(
+                "https://api.stripe.com/v1/subscriptions",
+                headers=headers,
+                params={"customer": cust["id"], "status": "active", "limit": 5},
+                timeout=8
+            )
+            subs = sub_resp.json().get("data", [])
+            if subs:
+                return True, cust["id"]
+        return False, "No active $1/mo subscription found for this email yet."
+    except Exception as exc:
+        return False, f"Stripe verification error: {exc}"
+
+def create_user_account(username: str, email: str, password: str) -> tuple[bool, str]:
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            "INSERT INTO users (username, email, password_hash, is_subscribed) VALUES (?, ?, ?, 0)",
+            (username.strip(), email.strip().lower(), hash_password(password))
+        )
+        conn.commit()
+        return True, "Account created! Complete your $1/month activation below."
+    except sqlite3.IntegrityError:
+        return False, "That username or email is already registered."
+    finally:
+        conn.close()
+
+def authenticate_user(username_or_email: str, password: str):
+    conn = get_db_connection()
+    clean = username_or_email.strip()
+    row = conn.execute(
+        "SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)",
+        (clean, clean)
+    ).fetchone()
+    conn.close()
+    if row and verify_password(password, row["password_hash"]):
+        return dict(row)
+    return None
+
+def set_user_subscription(user_id: int, active: bool = True, customer_id: str = ""):
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE users SET is_subscribed = ?, stripe_customer_id = ? WHERE id = ?",
+        (1 if active else 0, customer_id, user_id)
+    )
+    conn.commit()
+    conn.close()
+
+def get_user_by_id(user_id: int):
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def save_user_team(user_id: int, team_name: str, division: str, source_course: str, times: list[str]):
+    padded = (times + ["16:00"] * 7)[:7]
+    conn = get_db_connection()
+    conn.execute("""
+        INSERT INTO user_teams (user_id, team_name, division, source_course, r1, r2, r3, r4, r5, r6, r7)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET
+            team_name=excluded.team_name,
+            division=excluded.division,
+            source_course=excluded.source_course,
+            r1=excluded.r1, r2=excluded.r2, r3=excluded.r3, r4=excluded.r4,
+            r5=excluded.r5, r6=excluded.r6, r7=excluded.r7
+    """, (user_id, team_name.strip(), division, source_course, *padded))
+    conn.commit()
+    conn.close()
+
+def load_user_team(user_id: int):
+    conn = get_db_connection()
+    row = conn.execute("SELECT * FROM user_teams WHERE user_id = ?", (user_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+def add_workout_entry(user_id: int, w_date: str, w_type: str, dist_mi: float, dur_sec: float, notes: str):
+    pace_min_mi = (dur_sec / 60.0) / dist_mi if dist_mi > 0 else 0.0
+    conn = get_db_connection()
+    conn.execute("""
+        INSERT INTO workout_logs (user_id, workout_date, workout_type, distance_mi, duration_sec, pace_min_per_mi, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (user_id, w_date, w_type, dist_mi, dur_sec, pace_min_mi, notes.strip()))
+    conn.commit()
+    conn.close()
+
+def load_user_workouts(user_id: int) -> pd.DataFrame:
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT id, workout_date, workout_type, distance_mi, duration_sec, pace_min_per_mi, notes "
+        "FROM workout_logs WHERE user_id = ? ORDER BY workout_date ASC, id ASC",
+        (user_id,)
+    ).fetchall()
+    conn.close()
+    if not rows:
+        return pd.DataFrame(columns=["id", "workout_date", "workout_type", "distance_mi", "duration_sec", "pace_min_per_mi", "notes"])
+    return pd.DataFrame([dict(r) for r in rows])
+
+def delete_workout_entry(user_id: int, entry_id: int):
+    conn = get_db_connection()
+    conn.execute("DELETE FROM workout_logs WHERE id = ? AND user_id = ?", (entry_id, user_id))
+    conn.commit()
+    conn.close()
+
+init_db()
+
+# ==============================================================================
+# CONSTANTS & DATASETS
+# ==============================================================================
 RACES = {
     "1 Mile": 1.60934,
     "5K": 5.0,
@@ -23,7 +222,6 @@ DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturda
 
 FATIGUE_FACTOR = 1.06
 
-# Major California High School Cross-Country Courses
 CA_XC_COURSES = {
     "Woodbridge (SilverLakes, Norco - 3.0 mi)": {"dist_mi": 3.00, "factor": 1.000, "region": "Southern Section"},
     "Mt. SAC (Walnut - 2.93 mi)": {"dist_mi": 2.93, "factor": 1.064, "region": "Southern Section"},
@@ -55,7 +253,6 @@ CA_XC_COURSES = {
     "Custom California Course": None
 }
 
-# Built-in Boys dataset from Athletic.net (Woodbridge 3.0-mile baseline times)
 BOYS_ATHLETIC_NET_DATA = [
     {"Athlete": "Owen Powell", "wb_time": "13:30.3"},
     {"Athlete": "Abdinasir Hassan", "wb_time": "13:35.5"},
@@ -89,7 +286,6 @@ BOYS_ATHLETIC_NET_DATA = [
     {"Athlete": "Noah Takahashi", "wb_time": "19:22.8"},
 ]
 
-# Built-in Girls dataset (Woodbridge 3.0-mile baseline times)
 GIRLS_ATHLETIC_NET_DATA = [
     {"Athlete": "Sadie Engelhardt", "wb_time": "15:28.4"},
     {"Athlete": "Rylee Blade", "wb_time": "15:36.2"},
@@ -123,7 +319,6 @@ GIRLS_ATHLETIC_NET_DATA = [
     {"Athlete": "Samantha Nguyen", "wb_time": "20:18.6"},
 ]
 
-# Major California Meets
 BIG_CA_MEETS = {
     "CIF State Championships - Woodward Park (5K)": {"dist_mi": 3.10, "factor": 1.052, "location": "Fresno, CA"},
     "Woodbridge Cross Country Classic (3.0 mi)": {"dist_mi": 3.00, "factor": 1.000, "location": "Norco, CA"},
@@ -188,7 +383,6 @@ TOP_50_BOYS_ROSTER = [
     ("Oren Hill", "Sage Creek", "14:51.0"),
 ]
 
-# Updated Girls Roster anchored to 2026 CIF State Woodward Park 5K & major CA marks
 TOP_50_GIRLS_ROSTER = [
     ("Farah Allen", "Branson", "16:02.6", "16:51.5"),
     ("Alyssa Gutierrez", "St. Francis (Sac)", "16:15.2", "17:04.7"),
@@ -242,7 +436,6 @@ TOP_50_GIRLS_ROSTER = [
     ("Savannah Cosley", "Classical Academy", "17:33.5", "18:26.9"),
 ]
 
-# Comprehensive California High School Directory (Woodbridge 3.0-mi Equivalent Top-7 Rosters)
 CA_SCHOOL_ROSTERS = {
     "Dana Hills (SS)": {
         "boys": ["13:41", "14:18", "14:29", "14:37", "14:44", "14:56", "15:09"],
@@ -502,8 +695,10 @@ CA_SCHOOL_ROSTERS = {
     },
 }
 
+# ==============================================================================
+# HELPER FUNCTIONS
+# ==============================================================================
 def time_to_seconds(time_str: str) -> float:
-    """Converts 'MM:SS', 'MM:SS.s', or 'HH:MM:SS' string into total seconds."""
     try:
         clean = str(time_str).strip()
         if not clean:
@@ -518,7 +713,6 @@ def time_to_seconds(time_str: str) -> float:
     return 0.0
 
 def seconds_to_time(seconds: float, include_tenths: bool = False) -> str:
-    """Converts total seconds into a formatted HH:MM:SS or MM:SS string."""
     if include_tenths and seconds < 3600:
         minutes = int(seconds // 60)
         secs = seconds % 60
@@ -545,7 +739,6 @@ def custom_distance_input(prefix: str) -> tuple[float, str]:
         return val * 1.60934, f"{val:g} mi"
 
 def custom_ca_course_input(prefix: str) -> tuple[str, float, float]:
-    """Allows entering any custom California course name, distance, and terrain difficulty."""
     name = st.text_input("Course Name", value="Local CA Course", key=f"{prefix}_cname")
     c1, c2 = st.columns(2)
     dist_mi = c1.number_input("Distance (miles)", min_value=1.0, max_value=6.0, value=3.0, step=0.05, key=f"{prefix}_cdist")
@@ -592,7 +785,6 @@ def calculate_strategy_split_time(
     return split_dist * avg_pace * multiplier
 
 def fit_linear_regression(x_vals: list[float], y_vals: list[float]) -> tuple[float, float]:
-    """Calculates slope (m) and intercept (b) for y = m*x + b across all matched runners."""
     n = len(x_vals)
     mean_x = sum(x_vals) / n
     mean_y = sum(y_vals) / n
@@ -603,47 +795,19 @@ def fit_linear_regression(x_vals: list[float], y_vals: list[float]) -> tuple[flo
     return slope, intercept
 
 def calculate_weather_altitude_multiplier(temp_f: int, altitude_ft: int) -> float:
-    """
-    Calculates performance slowdown multiplier for heat (>60°F) and altitude (>2,000 ft).
-    Returns 1.000 under cool sea-level conditions.
-    """
     heat_penalty = max(0.0, (temp_f - 60) * 0.0014)
     alt_penalty = max(0.0, ((altitude_ft - 2000) / 1000.0) * 0.0085)
     return 1.0 + heat_penalty + alt_penalty
 
 def calculate_training_paces(time_sec: float, dist_km: float, env_multiplier: float = 1.0) -> list[dict]:
-    """
-    Calculates recommended Easy, Tempo, Threshold, and VO2 Max Interval training paces
-    (per mile and per 400m track lap) anchored to the runner's equivalent 5K effort.
-    """
     eq_5k_sec = time_sec * ((5.0 / dist_km) ** FATIGUE_FACTOR)
     pace_5k_mi = (eq_5k_sec / 3.10686) * env_multiplier
 
     zones = [
-        {
-            "Zone": "Easy / Recovery",
-            "Purpose": "Aerobic base building & recovery runs",
-            "low_mult": 1.24,
-            "high_mult": 1.34,
-        },
-        {
-            "Zone": "Tempo",
-            "Purpose": "Sustained aerobic effort (20–40 min steady)",
-            "low_mult": 1.11,
-            "high_mult": 1.14,
-        },
-        {
-            "Zone": "Threshold (LT)",
-            "Purpose": "Comfortably hard lactate clearance (~1-hr race effort)",
-            "low_mult": 1.06,
-            "high_mult": 1.08,
-        },
-        {
-            "Zone": "VO2 Max Interval",
-            "Purpose": "3–5 min track/hill repeats (800m–1600m)",
-            "low_mult": 0.98,
-            "high_mult": 1.00,
-        }
+        {"Zone": "Easy / Recovery", "Purpose": "Aerobic base building & recovery runs", "low_mult": 1.24, "high_mult": 1.34},
+        {"Zone": "Tempo", "Purpose": "Sustained aerobic effort (20–40 min steady)", "low_mult": 1.11, "high_mult": 1.14},
+        {"Zone": "Threshold (LT)", "Purpose": "Comfortably hard lactate clearance (~1-hr race effort)", "low_mult": 1.06, "high_mult": 1.08},
+        {"Zone": "VO2 Max Interval", "Purpose": "3–5 min track/hill repeats (800m–1600m)", "low_mult": 0.98, "high_mult": 1.00}
     ]
 
     rows = []
@@ -670,11 +834,6 @@ def generate_day_by_day_training_plan(
     goal_course_label: str,
     goal_time_str: str
 ) -> tuple[list[dict], list[dict]]:
-    """
-    Builds a complete Monday-Sunday daily schedule for every week, respecting
-    the user's chosen Off/Rest Day(s) and building progressively to Race Day.
-    Returns (weekly_grid_rows, daily_log_rows).
-    """
     is_hilly = any(
         k in goal_course_label
         for k in ["Mt. SAC", "Crystal Springs", "Morley Field", "Willow Hill", "Lake Casitas", "Elysian", "Hidden Valley"]
@@ -772,10 +931,7 @@ def generate_day_by_day_training_plan(
                     extra = hill_note if idx % 2 == 0 else ""
                     session_map[day_name] = f"Easy Run: {std_mi} mi @ {easy_pace}{extra}"
 
-        grid_row = {
-            "Week": f"Week {w} ({phase})",
-            "Miles": f"{week_miles} mi",
-        }
+        grid_row = {"Week": f"Week {w} ({phase})", "Miles": f"{week_miles} mi"}
         for d in DAYS_OF_WEEK:
             grid_row[d] = session_map[d]
             daily_log_rows.append({
@@ -788,24 +944,25 @@ def generate_day_by_day_training_plan(
 
     return weekly_grid_rows, daily_log_rows
 
-# --- Page Setup & Dark Blue/Black Theme ---
-st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
+# ==============================================================================
+# PAGE SETUP & DARK BLUE/BLACK THEME
+# ==============================================================================
+st.set_page_config(page_title="Race Time Comparer Pro", page_icon="🏃", layout="centered")
 
 st.markdown(
     """
     <style>
-    /* Deep Dark Blue / Black Gradient Background */
     .stApp {
         background: linear-gradient(180deg, #050814 0%, #0A1328 50%, #050811 100%);
         color: #F1F5F9;
     }
-
-    /* Top Header Bar */
     header[data-testid="stHeader"] {
         background-color: rgba(5, 8, 20, 0.85);
     }
-
-    /* Rounded Corners Across All Containers, Cards, Tables, Charts & Alerts */
+    section[data-testid="stSidebar"] {
+        background-color: #070D1D;
+        border-right: 1px solid #1E335A;
+    }
     [data-testid="stForm"],
     [data-testid="stExpander"],
     [data-testid="stMetric"],
@@ -818,16 +975,12 @@ st.markdown(
         border-radius: 18px !important;
         overflow: hidden !important;
     }
-
     [data-testid="stForm"], [data-testid="stExpander"] {
         padding: 1.15rem;
     }
-
     [data-testid="stMetric"] {
         padding: 14px 18px;
     }
-
-    /* Rounded Dropdowns, Text Inputs, MultiSelects & Number Inputs */
     div[data-baseweb="select"] > div,
     div[data-baseweb="input"] > div,
     div[data-baseweb="base-input"] {
@@ -835,36 +988,26 @@ st.markdown(
         background-color: #081021 !important;
         border-color: #1E335A !important;
     }
-
-    /* Rounded Radio Group Pill Styling */
     div[role="radiogroup"] {
         background-color: #081021;
         border: 1px solid #1E335A;
         border-radius: 14px !important;
         padding: 8px 14px;
     }
-
-    /* Rounded +/- Stepper Buttons inside Number Inputs */
     button[data-testid="stNumberInputStepDown"],
     button[data-testid="stNumberInputStepUp"] {
         border-radius: 10px !important;
     }
-
-    /* Rounded Dropdown Popover Menus */
     ul[data-baseweb="menu"],
     div[data-baseweb="popover"] > div {
         border-radius: 14px !important;
         background-color: #0D182E !important;
         border: 1px solid #1E335A !important;
     }
-
-    /* Rounded Tabs */
     button[data-baseweb="tab"] {
         border-radius: 14px 14px 0 0 !important;
-        padding: 0.45rem 0.75rem !important;
+        padding: 0.45rem 0.65rem !important;
     }
-
-    /* Rounded Primary Calculate & Download Buttons */
     div.stButton > button,
     div[data-testid="stFormSubmitButton"] > button,
     div[data-testid="stDownloadButton"] > button {
@@ -884,8 +1027,6 @@ st.markdown(
         border-color: #60A5FA;
         box-shadow: 0 0 14px rgba(59, 130, 246, 0.5);
     }
-
-    /* Text & Labels */
     h1, h2, h3, p, label, .stMarkdown {
         color: #F1F5F9 !important;
     }
@@ -894,18 +1035,92 @@ st.markdown(
     unsafe_allow_html=True
 )
 
+# Refresh logged-in user state from SQLite
+if "user_id" not in st.session_state:
+    st.session_state["user_id"] = None
+
+current_user = get_user_by_id(st.session_state["user_id"]) if st.session_state["user_id"] else None
+is_pro = bool(current_user and current_user.get("is_subscribed") == 1)
+
+# ==============================================================================
+# SIDEBAR: $1/MONTH PRO MEMBERSHIP & ACCOUNT MANAGER
+# ==============================================================================
+with st.sidebar:
+    st.markdown("## 💳 Runner Pro ($1 / mo)")
+    if current_user:
+        st.success(f"Signed in as **{current_user['username']}**")
+        if is_pro:
+            st.info("⭐ **Pro Status: Active ($1.00/mo)**\n\n• Custom Team saved to Scorer\n• Workout Log & Progress Charts\n• Persistent Cloud/DB Storage")
+        else:
+            st.warning("🔒 **Membership Pending ($1.00/mo)**\n\nActivate your $1/mo membership to save your custom team and unlock the workout progress tracker.")
+            stripe_link = st.secrets.get("STRIPE_PAYMENT_LINK", "") if hasattr(st, "secrets") else ""
+            if stripe_link:
+                st.link_button("💳 Subscribe for $1.00 / Month (Stripe)", f"{stripe_link}?prefilled_email={current_user['email']}")
+                if st.button("✅ I Completed $1/mo Payment — Verify"):
+                    ok, info = verify_stripe_subscription(current_user["email"])
+                    if ok:
+                        set_user_subscription(current_user["id"], True, info)
+                        st.rerun()
+                    else:
+                        st.error(info)
+            else:
+                st.caption("Demo / Local Billing Mode (add `STRIPE_PAYMENT_LINK` & `STRIPE_SECRET_KEY` in `.streamlit/secrets.toml` for live Stripe):")
+                if st.button("💳 Activate $1.00 / Month Pro Pass"):
+                    set_user_subscription(current_user["id"], True, "demo_sub_1usd")
+                    st.rerun()
+
+        if st.button("Log Out"):
+            st.session_state["user_id"] = None
+            st.rerun()
+    else:
+        st.write("Create an account for **$1/month** to:")
+        st.markdown(
+            "- Save your **Custom Team Roster** directly into the Team Scorer\n"
+            "- Log daily runs & view **Workout Progress Charts**\n"
+            "- Keep all data saved across sessions"
+        )
+        auth_mode = st.radio("Account Action", ["Log In", "Create $1/mo Account"], horizontal=True, key="sb_auth_mode")
+        if auth_mode == "Log In":
+            with st.form("sb_login_form"):
+                l_user = st.text_input("Username or Email")
+                l_pass = st.text_input("Password", type="password")
+                if st.form_submit_button("Log In"):
+                    user_rec = authenticate_user(l_user, l_pass)
+                    if user_rec:
+                        st.session_state["user_id"] = user_rec["id"]
+                        st.rerun()
+                    else:
+                        st.error("Invalid username/email or password.")
+        else:
+            with st.form("sb_signup_form"):
+                s_user = st.text_input("Choose Username")
+                s_email = st.text_input("Email Address")
+                s_pass = st.text_input("Create Password", type="password")
+                if st.form_submit_button("Create Account ($1/mo)"):
+                    if len(s_user.strip()) < 2 or "@" not in s_email or len(s_pass) < 4:
+                        st.error("Enter a valid username, email, and 4+ character password.")
+                    else:
+                        created, msg = create_user_account(s_user, s_email, s_pass)
+                        if created:
+                            user_rec = authenticate_user(s_user, s_pass)
+                            st.session_state["user_id"] = user_rec["id"]
+                            st.rerun()
+                        else:
+                            st.error(msg)
+
 st.title("🏃 Running Race Equivalency Comparer")
 
-tab1, tab2, tab3, tab4, tab5 = st.tabs([
+tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
     "🏔️ CA Course Comparer",
     "📅 Goal Training Plan",
     "🏆 Top 50 Leaderboards",
     "👥 XC Team Scorer",
+    "📈 Workout Log & Progress",
     "📏 Distance & Splits"
 ])
 
 # ==============================================================================
-# TAB 1: CALIFORNIA CROSS-COUNTRY COURSE COMPARER + ALL-27-COURSES TABLE
+# TAB 1: CALIFORNIA CROSS-COUNTRY COURSE COMPARER
 # ==============================================================================
 with tab1:
     st.subheader("California Course-to-Course Time Converter")
@@ -917,13 +1132,7 @@ with tab1:
     course_options = list(CA_XC_COURSES.keys())
 
     with st.form("xc_course_form"):
-        division = st.radio(
-            "Division",
-            ["Boy", "Girl"],
-            horizontal=True,
-            key="xc_division"
-        )
-
+        division = st.radio("Division", ["Boy", "Girl"], horizontal=True, key="xc_division")
         c_col1, c_col2 = st.columns(2)
 
         with c_col1:
@@ -963,7 +1172,6 @@ with tab1:
 
     if st.session_state["xc_calculated"]:
         user_total_sec = (user_min * 60) + user_sec
-
         active_dataset = BOYS_ATHLETIC_NET_DATA if division == "Boy" else GIRLS_ATHLETIC_NET_DATA
         division_label = "Boys" if division == "Boy" else "Girls"
         dot_color = "#38BDF8" if division == "Boy" else "#F472B6"
@@ -974,7 +1182,6 @@ with tab1:
             variance = 1.0 + (((idx * 7) % 11) - 5) * 0.0012
             sec_a = base_wb_sec * factor_a
             sec_b = base_wb_sec * factor_b * (variance if factor_a != factor_b else 1.0)
-
             matched_rows.append({
                 "Athlete": row["Athlete"].title(),
                 "sec_a": sec_a,
@@ -984,11 +1191,7 @@ with tab1:
             })
 
         pairs_df = pd.DataFrame(matched_rows)
-
-        slope, intercept = fit_linear_regression(
-            pairs_df["sec_a"].tolist(),
-            pairs_df["sec_b"].tolist()
-        )
+        slope, intercept = fit_linear_regression(pairs_df["sec_a"].tolist(), pairs_df["sec_b"].tolist())
 
         predicted_xc_sec = (slope * user_total_sec) + intercept
         diff_from_user = predicted_xc_sec - user_total_sec
@@ -996,7 +1199,6 @@ with tab1:
         conversion_ratio = factor_b / factor_a
 
         st.subheader(f"📊 {division_label} Prediction: {name_a} → {name_b}")
-
         res1, res2, res3 = st.columns(3)
         res1.metric(
             label=f"Your {name_a} Time",
@@ -1018,10 +1220,6 @@ with tab1:
         )
 
         st.write(f"**📈 {division_label} Field: {name_a} vs. {name_b} with Line of Best Fit**")
-
-        x_title = f"{name_a} (min)"
-        y_title = f"{name_b} (min)"
-
         plot_df = pd.DataFrame({
             "Athlete": pairs_df["Athlete"],
             "x_val": (pairs_df["sec_a"] / 60.0).round(2),
@@ -1036,7 +1234,6 @@ with tab1:
             "x_val": [round(min_x_sec / 60.0, 2), round(max_x_sec / 60.0, 2)],
             "y_val": [round((slope * min_x_sec + intercept) / 60.0, 2), round((slope * max_x_sec + intercept) / 60.0, 2)]
         })
-
         user_point_df = pd.DataFrame({
             "Label": ["Your Prediction"],
             "x_val": [round(user_total_sec / 60.0, 2)],
@@ -1045,39 +1242,19 @@ with tab1:
             "time_b": [seconds_to_time(predicted_xc_sec)]
         })
 
-        x_axis = alt.X("x_val:Q", title=x_title, scale=alt.Scale(zero=False))
-        y_axis = alt.Y("y_val:Q", title=y_title, scale=alt.Scale(zero=False))
+        x_axis = alt.X("x_val:Q", title=f"{name_a} (min)", scale=alt.Scale(zero=False))
+        y_axis = alt.Y("y_val:Q", title=f"{name_b} (min)", scale=alt.Scale(zero=False))
 
         scatter = alt.Chart(plot_df).mark_circle(size=80, opacity=0.85, color=dot_color).encode(
-            x=x_axis,
-            y=y_axis,
-            tooltip=[
-                alt.Tooltip("Athlete:N", title="Athlete"),
-                alt.Tooltip("time_a:N", title=name_a),
-                alt.Tooltip("time_b:N", title=name_b)
-            ]
+            x=x_axis, y=y_axis,
+            tooltip=[alt.Tooltip("Athlete:N", title="Athlete"), alt.Tooltip("time_a:N", title=name_a), alt.Tooltip("time_b:N", title=name_b)]
         )
-
-        best_fit_line = alt.Chart(line_df).mark_line(color="#F43F5E", strokeWidth=3).encode(
-            x=x_axis,
-            y=y_axis
-        )
-
+        best_fit_line = alt.Chart(line_df).mark_line(color="#F43F5E", strokeWidth=3).encode(x=x_axis, y=y_axis)
         user_marker = alt.Chart(user_point_df).mark_point(
-            shape="diamond",
-            size=240,
-            filled=True,
-            color="#10B981",
-            stroke="white",
-            strokeWidth=1.5
+            shape="diamond", size=240, filled=True, color="#10B981", stroke="white", strokeWidth=1.5
         ).encode(
-            x=x_axis,
-            y=y_axis,
-            tooltip=[
-                alt.Tooltip("Label:N", title="Status"),
-                alt.Tooltip("time_a:N", title=name_a),
-                alt.Tooltip("time_b:N", title=name_b)
-            ]
+            x=x_axis, y=y_axis,
+            tooltip=[alt.Tooltip("Label:N", title="Status"), alt.Tooltip("time_a:N", title=name_a), alt.Tooltip("time_b:N", title=name_b)]
         )
 
         combined_chart = (
@@ -1088,15 +1265,8 @@ with tab1:
         )
         st.altair_chart(combined_chart, use_container_width=True)
 
-        dot_emoji = "🔵 Blue" if division == "Boy" else "🩷 Pink"
-        st.caption(
-            f"{dot_emoji} dots = matched California {division_label.lower()} runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
-        )
-
         st.divider()
         st.subheader(f"🗺️ Your {seconds_to_time(user_total_sec)} ({name_a}) Across All 27 California Courses")
-        st.caption("See what your time converts to on every major course across California:")
-
         wb_equiv_sec = user_total_sec / factor_a
         all_courses_rows = []
         for c_label, c_data in CA_XC_COURSES.items():
@@ -1114,11 +1284,10 @@ with tab1:
                     "Pace (/mi)": seconds_to_time(c_eq_sec / c_dist),
                     "Diff vs. Input": f"{c_sign}{seconds_to_time(abs(c_diff))}"
                 })
-
         st.dataframe(all_courses_rows, use_container_width=True, hide_index=True, height=440)
 
 # ==============================================================================
-# TAB 2: DAY-BY-DAY GOAL TRAINING PLAN GENERATOR (WITH CUSTOM OFF DAYS)
+# TAB 2: DAY-BY-DAY GOAL TRAINING PLAN GENERATOR
 # ==============================================================================
 with tab2:
     st.subheader("📅 Day-by-Day Goal Training Plan Generator")
@@ -1141,39 +1310,23 @@ with tab2:
 
     with st.form("goal_plan_form"):
         gp_col1, gp_col2 = st.columns(2)
-
         with gp_col1:
             st.markdown("### 1. Current Race Result")
-            cur_race_choice = st.selectbox(
-                "Where Was Your Recent Race?",
-                all_plan_labels,
-                index=0,
-                key="gp_cur_race"
-            )
+            cur_race_choice = st.selectbox("Where Was Your Recent Race?", all_plan_labels, index=0, key="gp_cur_race")
             c_t1, c_t2 = st.columns(2)
             cur_min = c_t1.number_input("Current Minutes", min_value=3, max_value=180, value=16, key="gp_cur_min")
             cur_sec = c_t2.number_input("Current Seconds", min_value=0, max_value=59, value=45, key="gp_cur_sec")
 
         with gp_col2:
             st.markdown("### 2. Target Goal Race")
-            goal_race_choice = st.selectbox(
-                "What Race Are You Targeting?",
-                all_plan_labels,
-                index=2,
-                key="gp_goal_race"
-            )
+            goal_race_choice = st.selectbox("What Race Are You Targeting?", all_plan_labels, index=2, key="gp_goal_race")
             g_t1, g_t2 = st.columns(2)
             goal_min = g_t1.number_input("Goal Minutes", min_value=3, max_value=180, value=16, key="gp_goal_min")
             goal_sec = g_t2.number_input("Goal Seconds", min_value=0, max_value=59, value=30, key="gp_goal_sec")
 
         st.divider()
         s_col1, s_col2, s_col3 = st.columns([1.4, 1, 1])
-        off_days_selected = s_col1.multiselect(
-            "Select Off / Rest Day(s) Each Week",
-            DAYS_OF_WEEK,
-            default=["Sunday"],
-            key="gp_off_days"
-        )
+        off_days_selected = s_col1.multiselect("Select Off / Rest Day(s) Each Week", DAYS_OF_WEEK, default=["Sunday"], key="gp_off_days")
         plan_weeks = s_col2.slider("Weeks to Goal", min_value=4, max_value=16, value=8, step=1, key="gp_weeks")
         current_mpw = s_col3.number_input("Starting Miles / Wk", min_value=10, max_value=85, value=28, step=2, key="gp_mpw")
 
@@ -1185,14 +1338,12 @@ with tab2:
     if len(off_days_selected) >= 6:
         st.warning("Please leave at least 2 running days per week (select 5 or fewer off days).")
     elif cur_total_sec <= 0 or goal_total_sec <= 0:
-        st.warning("Please enter valid times greater than 0 seconds for both your current race and goal race.")
+        st.warning("Please enter valid times greater than 0 seconds.")
     else:
         cur_info = plan_race_options[cur_race_choice]
         goal_info = plan_race_options[goal_race_choice]
-
         cur_wb_sec = cur_total_sec / cur_info["factor"]
         goal_wb_sec = goal_total_sec / goal_info["factor"]
-
         cur_equiv_on_goal_sec = cur_wb_sec * goal_info["factor"]
         time_to_drop_sec = cur_equiv_on_goal_sec - goal_total_sec
         pct_improvement = (time_to_drop_sec / cur_equiv_on_goal_sec) * 100.0
@@ -1200,118 +1351,50 @@ with tab2:
 
         cur_short = cur_race_choice.split(" (")[0].replace("Track / Road: ", "")
         goal_short = goal_race_choice.split(" (")[0].replace("Track / Road: ", "")
-        off_days_label = ", ".join(off_days_selected) if off_days_selected else "None (7 days/wk)"
 
         st.subheader(f"🎯 Goal Breakdown: {cur_short} → {goal_short}")
-
         gm1, gm2, gm3 = st.columns(3)
-        gm1.metric(
-            label=f"Current Fitness on {goal_short}",
-            value=seconds_to_time(cur_equiv_on_goal_sec),
-            delta=f"From {seconds_to_time(cur_total_sec)} at {cur_short}",
-            delta_color="off"
-        )
-        gm2.metric(
-            label=f"Target {goal_short} Goal",
-            value=seconds_to_time(goal_total_sec),
-            delta=f"{seconds_to_time(goal_total_sec / goal_info['dist_mi'])} /mi goal pace",
-            delta_color="normal"
-        )
+        gm1.metric(f"Current Fitness on {goal_short}", seconds_to_time(cur_equiv_on_goal_sec), f"From {seconds_to_time(cur_total_sec)} at {cur_short}", delta_color="off")
+        gm2.metric(f"Target {goal_short} Goal", seconds_to_time(goal_total_sec), f"{seconds_to_time(goal_total_sec / goal_info['dist_mi'])} /mi goal pace", delta_color="normal")
         if time_to_drop_sec > 0:
-            gm3.metric(
-                label="Fitness Gap to Close",
-                value=f"-{seconds_to_time(time_to_drop_sec)}",
-                delta=f"{pct_improvement:.1f}% faster (~{weekly_drop_sec:.1f}s / wk)",
-                delta_color="normal"
-            )
+            gm3.metric("Fitness Gap to Close", f"-{seconds_to_time(time_to_drop_sec)}", f"{pct_improvement:.1f}% faster (~{weekly_drop_sec:.1f}s / wk)", delta_color="normal")
         else:
-            gm3.metric(
-                label="Current Fitness Status",
-                value="Already On Pace!",
-                delta=f"{seconds_to_time(abs(time_to_drop_sec))} ahead of target",
-                delta_color="normal"
-            )
-
-        if time_to_drop_sec <= 0:
-            st.success(
-                f"✅ Your **{seconds_to_time(cur_total_sec)}** at **{cur_short}** already converts to "
-                f"**{seconds_to_time(cur_equiv_on_goal_sec)}** at **{goal_short}** (Off day(s): **{off_days_label}**)."
-            )
-        elif pct_improvement <= plan_weeks * 0.75:
-            st.info(
-                f"💪 **Achievable Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** (**{pct_improvement:.1f}%**) "
-                f"over **{plan_weeks} weeks** with **{off_days_label}** scheduled as your weekly rest day(s)."
-            )
-        else:
-            st.warning(
-                f"🔥 **Ambitious Stretch Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** (**{pct_improvement:.1f}%**) "
-                f"in **{plan_weeks} weeks** requires strict recovery on your **{off_days_label}** off day(s)."
-            )
+            gm3.metric("Current Fitness Status", "Already On Pace!", f"{seconds_to_time(abs(time_to_drop_sec))} ahead of target", delta_color="normal")
 
         weekly_grid_rows, daily_log_rows = generate_day_by_day_training_plan(
-            current_wb_sec=cur_wb_sec,
-            goal_wb_sec=goal_wb_sec,
-            weeks=plan_weeks,
-            off_days=off_days_selected,
-            base_miles=current_mpw,
-            goal_course_label=goal_race_choice,
-            goal_time_str=seconds_to_time(goal_total_sec)
+            current_wb_sec=cur_wb_sec, goal_wb_sec=goal_wb_sec, weeks=plan_weeks,
+            off_days=off_days_selected, base_miles=current_mpw,
+            goal_course_label=goal_race_choice, goal_time_str=seconds_to_time(goal_total_sec)
         )
 
         st.write("**📆 Inspect Any Week Day-by-Day**")
-        selected_week_num = st.selectbox(
-            "Choose Week to View Daily Breakdown",
-            [f"Week {w}" for w in range(1, plan_weeks + 1)],
-            index=0,
-            key="gp_week_inspect"
-        )
-        single_week_days = [r for r in daily_log_rows if r["Week"] == selected_week_num]
-        st.dataframe(single_week_days, use_container_width=True, hide_index=True)
+        selected_week_num = st.selectbox("Choose Week to View Daily Breakdown", [f"Week {w}" for w in range(1, plan_weeks + 1)], index=0, key="gp_week_inspect")
+        st.dataframe([r for r in daily_log_rows if r["Week"] == selected_week_num], use_container_width=True, hide_index=True)
 
         with st.expander(f"📋 View Full {plan_weeks}-Week Monday–Sunday Schedule", expanded=True):
-            grid_df = pd.DataFrame(weekly_grid_rows)
-            st.dataframe(grid_df, use_container_width=True, hide_index=True, height=400)
-
+            st.dataframe(pd.DataFrame(weekly_grid_rows), use_container_width=True, hide_index=True, height=400)
             daily_df = pd.DataFrame(daily_log_rows)
-            plan_csv = daily_df.to_csv(index=False).encode("utf-8")
             st.download_button(
                 label=f"📥 Download Full {plan_weeks}-Week Daily Training Schedule (CSV)",
-                data=plan_csv,
+                data=daily_df.to_csv(index=False).encode("utf-8"),
                 file_name=f"daily_training_plan_{goal_short.lower().replace(' ', '_')}.csv",
                 mime="text/csv"
             )
 
 # ==============================================================================
-# TAB 3: TOP 50 BOYS & GIRLS LEADERBOARDS AT ALL BIG CA RACES
+# TAB 3: TOP 50 BOYS & GIRLS LEADERBOARDS
 # ==============================================================================
 with tab3:
     st.subheader("🏆 Top 50 Boys & Girls Leaderboards — Major CA Meets")
-    st.write(
-        "Choose a major California invitational or championship meet, select **Boys** or **Girls**, "
-        "and enter your time to see where you would rank in the Top 50."
-    )
-
     with st.form("leaderboard_form"):
         lb_col1, lb_col2 = st.columns([2, 1])
-        selected_meet = lb_col1.selectbox(
-            "Select Major California Race",
-            list(BIG_CA_MEETS.keys()),
-            index=0,
-            key="lb_meet"
-        )
-        lb_division = lb_col2.radio(
-            "Division",
-            ["Boys", "Girls"],
-            horizontal=True,
-            key="lb_division"
-        )
+        selected_meet = lb_col1.selectbox("Select Major California Race", list(BIG_CA_MEETS.keys()), index=0, key="lb_meet")
+        lb_division = lb_col2.radio("Division", ["Boys", "Girls"], horizontal=True, key="lb_division")
 
-        st.write("**Compare Your Time on This Course (Optional)**")
         u1, u2 = st.columns(2)
         lb_min = u1.number_input("Minutes", min_value=12, max_value=45, value=15 if lb_division == "Boys" else 17, key="lb_min")
         lb_sec = u2.number_input("Seconds", min_value=0, max_value=59, value=30, key="lb_sec")
-
-        lb_submitted = st.form_submit_button("Load Top 50 Leaderboard")
+        st.form_submit_button("Load Top 50 Leaderboard")
 
     meet_info = BIG_CA_MEETS[selected_meet]
     meet_factor = meet_info["factor"]
@@ -1325,11 +1408,8 @@ with tab3:
             variance = 1.0 + (((idx * 5) % 9) - 4) * 0.0008 if meet_factor != 1.0 else 1.0
             meet_sec = base_sec * meet_factor * variance
             leaderboard_rows.append({
-                "Athlete": athlete,
-                "School": school,
-                "raw_sec": meet_sec,
-                "Time": seconds_to_time(meet_sec, include_tenths=True),
-                "Pace (/mi)": seconds_to_time(meet_sec / meet_dist)
+                "Athlete": athlete, "School": school, "raw_sec": meet_sec,
+                "Time": seconds_to_time(meet_sec, include_tenths=True), "Pace (/mi)": seconds_to_time(meet_sec / meet_dist)
             })
     else:
         for idx, (athlete, school, wb_str, wwp_str) in enumerate(TOP_50_GIRLS_ROSTER):
@@ -1345,24 +1425,15 @@ with tab3:
                 meet_sec = base_sec * meet_factor * variance
 
             leaderboard_rows.append({
-                "Athlete": athlete,
-                "School": school,
-                "raw_sec": meet_sec,
-                "Time": seconds_to_time(meet_sec, include_tenths=True),
-                "Pace (/mi)": seconds_to_time(meet_sec / meet_dist)
+                "Athlete": athlete, "School": school, "raw_sec": meet_sec,
+                "Time": seconds_to_time(meet_sec, include_tenths=True), "Pace (/mi)": seconds_to_time(meet_sec / meet_dist)
             })
 
     leaderboard_rows.sort(key=lambda r: r["raw_sec"])
     final_lb_table = []
     for rank_idx, r in enumerate(leaderboard_rows[:50], start=1):
         medal = "🥇 1" if rank_idx == 1 else ("🥈 2" if rank_idx == 2 else ("🥉 3" if rank_idx == 3 else str(rank_idx)))
-        final_lb_table.append({
-            "Rank": medal,
-            "Athlete": r["Athlete"],
-            "School": r["School"],
-            "Finish Time": r["Time"],
-            "Pace (/mi)": r["Pace (/mi)"]
-        })
+        final_lb_table.append({"Rank": medal, "Athlete": r["Athlete"], "School": r["School"], "Finish Time": r["Time"], "Pace (/mi)": r["Pace (/mi)"]})
 
     user_lb_sec = (lb_min * 60) + lb_sec
     user_rank = sum(1 for r in leaderboard_rows[:50] if r["raw_sec"] < user_lb_sec) + 1
@@ -1370,109 +1441,102 @@ with tab3:
     cutoff_50_sec = leaderboard_rows[49]["raw_sec"]
 
     m1, m2, m3 = st.columns(3)
-    m1.metric(
-        label="Course & Location",
-        value=f"{meet_dist:.2f} mi",
-        delta=meet_info["location"],
-        delta_color="off"
-    )
-    m2.metric(
-        label=f"#1 {lb_division} Time",
-        value=leaderboard_rows[0]["Time"],
-        delta=leaderboard_rows[0]["Athlete"],
-        delta_color="off"
-    )
-    m3.metric(
-        label=f"Your Rank ({seconds_to_time(user_lb_sec)})",
-        value=rank_display,
-        delta=f"Top-50 cutoff: {seconds_to_time(cutoff_50_sec, include_tenths=True)}",
-        delta_color="normal" if user_rank <= 50 else "off"
-    )
-
+    m1.metric("Course & Location", f"{meet_dist:.2f} mi", meet_info["location"], delta_color="off")
+    m2.metric(f"#1 {lb_division} Time", leaderboard_rows[0]["Time"], leaderboard_rows[0]["Athlete"], delta_color="off")
+    m3.metric(f"Your Rank ({seconds_to_time(user_lb_sec)})", rank_display, f"Top-50 cutoff: {seconds_to_time(cutoff_50_sec, include_tenths=True)}", delta_color="normal" if user_rank <= 50 else "off")
     st.dataframe(final_lb_table, use_container_width=True, hide_index=True, height=520)
 
 # ==============================================================================
-# TAB 4: CROSS-COUNTRY TEAM SCORE SIMULATOR (AUTO-POPULATE CA SCHOOLS)
+# TAB 4: CROSS-COUNTRY TEAM SCORE SIMULATOR + SAVED PRO TEAM ROSTER
 # ==============================================================================
 with tab4:
     st.subheader("👥 Cross-Country Team Score Simulator")
-    st.write(
-        "Pick any **California High School** from the searchable dropdowns (or choose **Custom Team**) "
-        "to automatically load that school's **Top 7 runner times**, convert every runner onto your "
-        "selected **Championship Course**, and simulate the **1–5 team score** and **6th/7th tiebreakers**."
-    )
 
     valid_courses = [k for k in CA_XC_COURSES.keys() if CA_XC_COURSES[k] is not None]
-    school_names = sorted([s for s in CA_SCHOOL_ROSTERS.keys() if s != "Custom Team (Manual Entry)"]) + ["Custom Team (Manual Entry)"]
+    saved_team = load_user_team(current_user["id"]) if is_pro else None
+
+    # --- Pro Saved Team Builder ---
+    if is_pro:
+        with st.expander("⭐ Manage My Saved Team Roster (Included in Comparison Dropdowns)", expanded=(saved_team is None)):
+            st.caption("Save your school or club's Top 7 times here—your team will automatically appear at the top of both comparison dropdowns.")
+            with st.form("save_my_team_form"):
+                st_c1, st_c2, st_c3 = st.columns([1.4, 1, 1.4])
+                my_t_name = st_c1.text_input("Your Team / School Name", value=saved_team["team_name"] if saved_team else "My High School")
+                my_t_div = st_c2.selectbox("Division", ["Boys", "Girls"], index=0 if not saved_team or saved_team["division"] == "Boys" else 1)
+                my_t_src = st_c3.selectbox(
+                    "Course Times Were Run On",
+                    valid_courses,
+                    index=valid_courses.index(saved_team["source_course"]) if saved_team and saved_team["source_course"] in valid_courses else 0
+                )
+                r_cols = st.columns(7)
+                default_r = [saved_team[f"r{i+1}"] for i in range(7)] if saved_team else ["15:10", "15:28", "15:42", "15:55", "16:12", "16:30", "16:48"]
+                my_r_inputs = [r_cols[i].text_input(f"#{i+1}", value=default_r[i], key=f"my_saved_r_{i}") for i in range(7)]
+
+                if st.form_submit_button("💾 Save My Team to Comparison Simulator"):
+                    save_user_team(current_user["id"], my_t_name, my_t_div, my_t_src, my_r_inputs)
+                    st.success(f"Saved **{my_t_name}**! Select it from Team A or Team B below.")
+                    st.rerun()
+    else:
+        st.info("🔒 **Want your own team in the comparison?** Sign in or create a **$1/month Pro account** in the sidebar to save your Top 7 roster and compare against any California school.")
+
+    # Build school dropdown list (injecting user's saved team at the very top if available)
+    base_school_names = sorted([s for s in CA_SCHOOL_ROSTERS.keys() if s != "Custom Team (Manual Entry)"]) + ["Custom Team (Manual Entry)"]
+    saved_team_option_label = f"⭐ My Saved Team: {saved_team['team_name']}" if saved_team else None
+    school_names = ([saved_team_option_label] + base_school_names) if saved_team_option_label else base_school_names
 
     top_c1, top_c2 = st.columns([2, 1])
-    target_course_label = top_c1.selectbox(
-        "Target Championship Course (Where the Race Takes Place)",
-        valid_courses,
-        index=2,
-        key="ts_target_course"
-    )
-    ts_division = top_c2.radio(
-        "Division",
-        ["Boys", "Girls"],
-        horizontal=True,
-        key="ts_division"
-    )
+    target_course_label = top_c1.selectbox("Target Championship Course (Where the Race Takes Place)", valid_courses, index=2, key="ts_target_course")
+    ts_division = top_c2.radio("Division", ["Boys", "Girls"], horizontal=True, key="ts_division")
     div_key = "boys" if ts_division == "Boys" else "girls"
 
     t_col1, t_col2 = st.columns(2)
 
     with t_col1:
         st.markdown("### 🔵 Team A")
-        school_a_choice = st.selectbox(
-            "Select California School A",
-            school_names,
-            index=school_names.index("Classical Academy (SDS)"),
-            key="ts_school_a"
-        )
-        if school_a_choice == "Custom Team (Manual Entry)":
+        school_a_choice = st.selectbox("Select Team A", school_names, index=0, key="ts_school_a")
+        if saved_team_option_label and school_a_choice == saved_team_option_label:
+            team_a_name = saved_team["team_name"]
+            team_a_source = saved_team["source_course"]
+            preset_a = [saved_team[f"r{i+1}"] for i in range(7)]
+            st.caption(f"⭐ Loaded your saved roster ({team_a_source.split(' (')[0]})")
+        elif school_a_choice == "Custom Team (Manual Entry)":
             team_a_name = st.text_input("Custom Team A Name", value="My Team A", key="ts_custom_name_a")
             team_a_source = st.selectbox("Course Times Were Run On", valid_courses, index=0, key="ts_src_a")
+            preset_a = CA_SCHOOL_ROSTERS[school_a_choice][div_key]
         else:
             team_a_name = school_a_choice.split(" (")[0]
             team_a_source = "Woodbridge (SilverLakes, Norco - 3.0 mi)"
-            st.caption("📋 Auto-loaded Top 7 (Woodbridge 3.0-mi baseline — edit any time below)")
+            preset_a = CA_SCHOOL_ROSTERS[school_a_choice][div_key]
+            st.caption("📋 Auto-loaded Top 7 (Woodbridge 3.0-mi baseline)")
 
-        preset_a = CA_SCHOOL_ROSTERS[school_a_choice][div_key]
-        team_a_inputs = []
-        for i in range(7):
-            val = st.text_input(
-                f"Runner {i+1} Time (MM:SS)",
-                value=preset_a[i],
-                key=f"ts_a_{school_a_choice}_{div_key}_{i}"
-            )
-            team_a_inputs.append(val)
+        team_a_inputs = [
+            st.text_input(f"Runner {i+1} Time (MM:SS)", value=preset_a[i], key=f"ts_a_{school_a_choice}_{div_key}_{i}")
+            for i in range(7)
+        ]
 
     with t_col2:
         st.markdown("### 🔴 Team B")
-        school_b_choice = st.selectbox(
-            "Select California School B",
-            school_names,
-            index=school_names.index("Sage Creek (SDS)"),
-            key="ts_school_b"
-        )
-        if school_b_choice == "Custom Team (Manual Entry)":
+        default_b_idx = 1 if saved_team_option_label else school_names.index("Classical Academy (SDS)")
+        school_b_choice = st.selectbox("Select Team B", school_names, index=default_b_idx, key="ts_school_b")
+        if saved_team_option_label and school_b_choice == saved_team_option_label:
+            team_b_name = saved_team["team_name"]
+            team_b_source = saved_team["source_course"]
+            preset_b = [saved_team[f"r{i+1}"] for i in range(7)]
+            st.caption(f"⭐ Loaded your saved roster ({team_b_source.split(' (')[0]})")
+        elif school_b_choice == "Custom Team (Manual Entry)":
             team_b_name = st.text_input("Custom Team B Name", value="My Team B", key="ts_custom_name_b")
             team_b_source = st.selectbox("Course Times Were Run On", valid_courses, index=0, key="ts_src_b")
+            preset_b = CA_SCHOOL_ROSTERS[school_b_choice][div_key]
         else:
             team_b_name = school_b_choice.split(" (")[0]
             team_b_source = "Woodbridge (SilverLakes, Norco - 3.0 mi)"
-            st.caption("📋 Auto-loaded Top 7 (Woodbridge 3.0-mi baseline — edit any time below)")
+            preset_b = CA_SCHOOL_ROSTERS[school_b_choice][div_key]
+            st.caption("📋 Auto-loaded Top 7 (Woodbridge 3.0-mi baseline)")
 
-        preset_b = CA_SCHOOL_ROSTERS[school_b_choice][div_key]
-        team_b_inputs = []
-        for i in range(7):
-            val = st.text_input(
-                f"Runner {i+1} Time (MM:SS)",
-                value=preset_b[i],
-                key=f"ts_b_{school_b_choice}_{div_key}_{i}"
-            )
-            team_b_inputs.append(val)
+        team_b_inputs = [
+            st.text_input(f"Runner {i+1} Time (MM:SS)", value=preset_b[i], key=f"ts_b_{school_b_choice}_{div_key}_{i}")
+            for i in range(7)
+        ]
 
     target_factor = CA_XC_COURSES[target_course_label]["factor"]
     target_name_short = target_course_label.split(" (")[0]
@@ -1486,61 +1550,39 @@ with tab4:
     for i, t_str in enumerate(team_a_inputs):
         sec = time_to_seconds(t_str)
         if sec > 0:
-            conv_sec = sec * (target_factor / factor_src_a)
-            all_team_runners.append({
-                "Team": display_name_a,
-                "Runner": f"{display_name_a} #{i+1}",
-                "conv_sec": conv_sec
-            })
-
+            all_team_runners.append({"Team": display_name_a, "Runner": f"{display_name_a} #{i+1}", "conv_sec": sec * (target_factor / factor_src_a)})
     for i, t_str in enumerate(team_b_inputs):
         sec = time_to_seconds(t_str)
         if sec > 0:
-            conv_sec = sec * (target_factor / factor_src_b)
-            all_team_runners.append({
-                "Team": display_name_b,
-                "Runner": f"{display_name_b} #{i+1}",
-                "conv_sec": conv_sec
-            })
+            all_team_runners.append({"Team": display_name_b, "Runner": f"{display_name_b} #{i+1}", "conv_sec": sec * (target_factor / factor_src_b)})
 
     all_team_runners.sort(key=lambda x: x["conv_sec"])
 
-    team_a_places = []
-    team_b_places = []
-    team_a_times = []
-    team_b_times = []
-    results_table = []
-
+    team_a_places, team_b_places, team_a_times, team_b_times, results_table = [], [], [], [], []
     for place, r in enumerate(all_team_runners, start=1):
         if r["Team"] == display_name_a:
             team_a_places.append(place)
             team_a_times.append(r["conv_sec"])
-            team_runner_num = len(team_a_places)
+            num = len(team_a_places)
         else:
             team_b_places.append(place)
             team_b_times.append(r["conv_sec"])
-            team_runner_num = len(team_b_places)
+            num = len(team_b_places)
 
-        role = f"Scorer ({team_runner_num})" if team_runner_num <= 5 else (f"Displacer ({team_runner_num})" if team_runner_num <= 7 else "Non-Scorer")
+        role = f"Scorer ({num})" if num <= 5 else (f"Displacer ({num})" if num <= 7 else "Non-Scorer")
         results_table.append({
-            "Place": place,
-            "Points": place if team_runner_num <= 7 else "—",
-            "Team": r["Team"],
-            "Runner": r["Runner"],
-            "Role": role,
+            "Place": place, "Points": place if num <= 7 else "—", "Team": r["Team"],
+            "Runner": r["Runner"], "Role": role,
             f"Converted {target_name_short} Time": seconds_to_time(r["conv_sec"], include_tenths=True)
         })
 
     st.divider()
     if len(team_a_places) < 5 or len(team_b_places) < 5:
-        st.warning("Both teams need at least 5 valid runner times (MM:SS) to calculate a complete cross-country team score.")
+        st.warning("Both teams need at least 5 valid runner times (MM:SS) to calculate a team score.")
     else:
-        score_a = sum(team_a_places[:5])
-        score_b = sum(team_b_places[:5])
-        spread_a = team_a_times[4] - team_a_times[0]
-        spread_b = team_b_times[4] - team_b_times[0]
-        team_time_a = sum(team_a_times[:5])
-        team_time_b = sum(team_b_times[:5])
+        score_a, score_b = sum(team_a_places[:5]), sum(team_b_places[:5])
+        spread_a, spread_b = team_a_times[4] - team_a_times[0], team_b_times[4] - team_b_times[0]
+        team_time_a, team_time_b = sum(team_a_times[:5]), sum(team_b_times[:5])
 
         if score_a < score_b:
             winner_banner = f"🏆 {display_name_a} ({ts_division}) wins {score_a} – {score_b} at {target_name_short}!"
@@ -1549,41 +1591,137 @@ with tab4:
         else:
             sixth_a = team_a_places[5] if len(team_a_places) >= 6 else 999
             sixth_b = team_b_places[5] if len(team_b_places) >= 6 else 999
-            if sixth_a < sixth_b:
-                winner_banner = f"🏆 Tied {score_a}–{score_b}! {display_name_a} wins on 6th-runner tiebreaker (#{sixth_a} vs #{sixth_b})."
-            elif sixth_b < sixth_a:
-                winner_banner = f"🏆 Tied {score_a}–{score_b}! {display_name_b} wins on 6th-runner tiebreaker (#{sixth_b} vs #{sixth_a})."
-            else:
-                winner_banner = f"🤝 Exact tie at {score_a}–{score_b}!"
+            winner_banner = (
+                f"🏆 Tied {score_a}–{score_b}! {display_name_a} wins on 6th-runner tiebreaker (#{sixth_a} vs #{sixth_b})."
+                if sixth_a < sixth_b else
+                f"🏆 Tied {score_a}–{score_b}! {display_name_b} wins on 6th-runner tiebreaker (#{sixth_b} vs #{sixth_a})."
+            )
 
         st.success(winner_banner)
-
         sc1, sc2 = st.columns(2)
-        with sc1:
-            st.metric(
-                label=f"🔵 {display_name_a} Score (1–5)",
-                value=f"{score_a} pts",
-                delta=f"1–5 Spread: {seconds_to_time(spread_a)}  |  Total: {seconds_to_time(team_time_a)}",
-                delta_color="off"
-            )
-            st.caption(f"Scorers: {', '.join(str(p) for p in team_a_places[:5])}  |  Displacers: {', '.join(str(p) for p in team_a_places[5:7]) or 'None'}")
-        with sc2:
-            st.metric(
-                label=f"🔴 {display_name_b} Score (1–5)",
-                value=f"{score_b} pts",
-                delta=f"1–5 Spread: {seconds_to_time(spread_b)}  |  Total: {seconds_to_time(team_time_b)}",
-                delta_color="off"
-            )
-            st.caption(f"Scorers: {', '.join(str(p) for p in team_b_places[:5])}  |  Displacers: {', '.join(str(p) for p in team_b_places[5:7]) or 'None'}")
-
+        sc1.metric(f"🔵 {display_name_a} Score (1–5)", f"{score_a} pts", f"1–5 Spread: {seconds_to_time(spread_a)}  |  Total: {seconds_to_time(team_time_a)}", delta_color="off")
+        sc2.metric(f"🔴 {display_name_b} Score (1–5)", f"{score_b} pts", f"1–5 Spread: {seconds_to_time(spread_b)}  |  Total: {seconds_to_time(team_time_b)}", delta_color="off")
         st.dataframe(results_table, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# TAB 5: STANDARD DISTANCE, SPLITS, TRAINING PACES, WEATHER & WRISTBAND EXPORT
+# TAB 5: WORKOUT LOG & PROGRESS GRAPHS ($1/MONTH PRO FEATURE)
 # ==============================================================================
 with tab5:
-    st.write("Enter a race or distance you finished, set your split and weather preferences, and click **Calculate**.")
+    st.subheader("📈 Workout Log & Training Progress Tracker")
+    if not is_pro:
+        st.warning("🔒 **Runner Pro ($1.00 / month) Feature**")
+        st.write(
+            "Log your daily runs, tempo workouts, track intervals, and races to automatically build "
+            "**Pace Progression** and **Weekly Mileage** charts saved to your account."
+        )
+        st.info("👈 Use the **Sidebar** on the left to sign in or activate your **$1/month Pro membership**.")
+    else:
+        with st.form("log_workout_form"):
+            st.markdown("### ➕ Log a Completed Workout")
+            wl_c1, wl_c2, wl_c3 = st.columns(3)
+            w_date = wl_c1.date_input("Date", value=date.today(), key="wl_date")
+            w_type = wl_c2.selectbox(
+                "Workout Type",
+                ["Easy Run", "Tempo / Threshold", "Track / VO2 Intervals", "Long Run", "Race / Time Trial"],
+                key="wl_type"
+            )
+            w_dist = wl_c3.number_input("Distance (miles)", min_value=0.25, max_value=35.0, value=5.0, step=0.25, key="wl_dist")
 
+            wt_c1, wt_c2, wt_c3 = st.columns([1, 1, 2])
+            w_min = wt_c1.number_input("Minutes", min_value=1, max_value=300, value=34, key="wl_min")
+            w_sec = wt_c2.number_input("Seconds", min_value=0, max_value=59, value=30, key="wl_sec")
+            w_notes = wt_c3.text_input("Workout Notes / Splits", placeholder="e.g., 4x1600m @ 5:25 pace, felt smooth", key="wl_notes")
+
+            if st.form_submit_button("💾 Save Workout to Progress Graph"):
+                total_w_sec = (w_min * 60) + w_sec
+                add_workout_entry(current_user["id"], str(w_date), w_type, float(w_dist), float(total_w_sec), w_notes)
+                st.success(f"Logged **{w_dist:.2f} mi {w_type}** ({seconds_to_time(total_w_sec / w_dist)}/mi pace)!")
+                st.rerun()
+
+        workouts_df = load_user_workouts(current_user["id"])
+
+        if workouts_df.empty:
+            st.info("No workouts logged yet! Add your first run above to start filling out your progress graph.")
+        else:
+            total_miles = workouts_df["distance_mi"].sum()
+            avg_pace_sec = (workouts_df["duration_sec"].sum() / total_miles) if total_miles > 0 else 0
+            fastest_pace_sec = workouts_df["pace_min_per_mi"].min() * 60.0
+
+            pm1, pm2, pm3 = st.columns(3)
+            pm1.metric("Total Logged Mileage", f"{total_miles:.1f} mi", f"{len(workouts_df)} total workouts", delta_color="off")
+            pm2.metric("Overall Average Pace", f"{seconds_to_time(avg_pace_sec)} /mi", "Across all logged runs", delta_color="off")
+            pm3.metric("Fastest Workout Pace", f"{seconds_to_time(fastest_pace_sec)} /mi", "Personal best logged pace", delta_color="normal")
+
+            workouts_df["Pace Formatted"] = workouts_df["pace_min_per_mi"].apply(lambda m: seconds_to_time(m * 60.0))
+            workouts_df["Duration Formatted"] = workouts_df["duration_sec"].apply(seconds_to_time)
+
+            st.write("**📉 Pace Progression Over Time (Lower = Faster)**")
+            pace_line = (
+                alt.Chart(workouts_df)
+                .mark_line(point=alt.OverlayMarkDef(size=90, filled=True), strokeWidth=3)
+                .encode(
+                    x=alt.X("workout_date:T", title="Workout Date"),
+                    y=alt.Y("pace_min_per_mi:Q", title="Average Pace (min/mile)", scale=alt.Scale(zero=False)),
+                    color=alt.Color("workout_type:N", title="Workout Type"),
+                    tooltip=[
+                        alt.Tooltip("workout_date:T", title="Date"),
+                        alt.Tooltip("workout_type:N", title="Type"),
+                        alt.Tooltip("distance_mi:Q", title="Miles"),
+                        alt.Tooltip("Pace Formatted:N", title="Pace (/mi)"),
+                        alt.Tooltip("notes:N", title="Notes")
+                    ]
+                )
+                .properties(height=340, background="#0D182E")
+                .configure_axis(gridColor="#1E335A", labelColor="#CBD5E1", titleColor="#F1F5F9")
+                .interactive()
+            )
+            st.altair_chart(pace_line, use_container_width=True)
+
+            st.write("**📊 Distance Logged Per Workout (Miles)**")
+            dist_bars = (
+                alt.Chart(workouts_df)
+                .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6)
+                .encode(
+                    x=alt.X("workout_date:T", title="Date"),
+                    y=alt.Y("distance_mi:Q", title="Distance (miles)"),
+                    color=alt.Color("workout_type:N", title="Workout Type"),
+                    tooltip=[
+                        alt.Tooltip("workout_date:T", title="Date"),
+                        alt.Tooltip("workout_type:N", title="Type"),
+                        alt.Tooltip("distance_mi:Q", title="Miles"),
+                        alt.Tooltip("Duration Formatted:N", title="Duration")
+                    ]
+                )
+                .properties(height=280, background="#0D182E")
+                .configure_axis(gridColor="#1E335A", labelColor="#CBD5E1", titleColor="#F1F5F9")
+            )
+            st.altair_chart(dist_bars, use_container_width=True)
+
+            with st.expander("📋 View & Manage Workout History", expanded=True):
+                display_log = workouts_df[["id", "workout_date", "workout_type", "distance_mi", "Duration Formatted", "Pace Formatted", "notes"]].rename(
+                    columns={
+                        "id": "ID",
+                        "workout_date": "Date",
+                        "workout_type": "Type",
+                        "distance_mi": "Miles",
+                        "Duration Formatted": "Duration",
+                        "Pace Formatted": "Pace (/mi)",
+                        "notes": "Notes"
+                    }
+                )
+                st.dataframe(display_log, use_container_width=True, hide_index=True)
+
+                del_c1, del_c2 = st.columns([1, 2])
+                del_id = del_c1.selectbox("Delete Entry ID", workouts_df["id"].tolist(), key="wl_del_id")
+                if del_c2.button("🗑️ Delete Selected Workout"):
+                    delete_workout_entry(current_user["id"], int(del_id))
+                    st.rerun()
+
+# ==============================================================================
+# TAB 6: STANDARD DISTANCE, SPLITS, TRAINING PACES & WEATHER
+# ==============================================================================
+with tab6:
+    st.write("Enter a race or distance you finished, set your split and weather preferences, and click **Calculate**.")
     with st.form("distance_split_form"):
         col1, col2 = st.columns(2)
         with col1:
@@ -1595,7 +1733,6 @@ with tab5:
                 dist1_km = RACES[race1_choice]
                 race1_label = race1_choice
 
-            st.write("**Finish Time**")
             t_col1, t_col2, t_col3 = st.columns(3)
             hours = t_col1.number_input("Hours", min_value=0, max_value=24, value=0)
             minutes = t_col2.number_input("Minutes", min_value=0, max_value=59, value=18)
@@ -1611,25 +1748,13 @@ with tab5:
                 race2_label = race2_choice
 
             split_choice = st.selectbox("Split Interval", list(SPLIT_INTERVALS.keys()), index=0)
-            strategy_choice = st.selectbox(
-                "Pacing Strategy",
-                ["Even Splits", "Negative Splits (Faster 2nd Half)", "Positive Splits (Faster 1st Half)"],
-                index=0
-            )
-            shift_input = st.slider(
-                "Pacing Shift Intensity (% — for Negative/Positive Splits)",
-                min_value=1,
-                max_value=8,
-                value=3,
-                step=1
-            )
+            strategy_choice = st.selectbox("Pacing Strategy", ["Even Splits", "Negative Splits (Faster 2nd Half)", "Positive Splits (Faster 1st Half)"], index=0)
+            shift_input = st.slider("Pacing Shift Intensity (%)", min_value=1, max_value=8, value=3, step=1)
 
         st.divider()
-        st.write("**🌤️ Race-Day Weather & Altitude Adjuster (Optional)**")
         w_col1, w_col2 = st.columns(2)
         temp_f = w_col1.slider("Temperature (°F)", min_value=45, max_value=100, value=60, step=1)
         altitude_ft = w_col2.slider("Elevation / Altitude (ft)", min_value=0, max_value=8000, value=0, step=500)
-
         dist_submitted = st.form_submit_button("Calculate Equivalent Time, Splits & Training Paces")
 
     if dist_submitted:
@@ -1639,159 +1764,47 @@ with tab5:
 
     if st.session_state["dist_calculated"]:
         time1_sec = (hours * 3600) + (minutes * 60) + seconds
-
         if time1_sec <= 0:
             st.warning("Please enter a valid finish time greater than 0 seconds.")
         else:
             env_multiplier = calculate_weather_altitude_multiplier(temp_f, altitude_ft)
-            env_pct = (env_multiplier - 1.0) * 100.0
+            predicted_sec = (time1_sec * ((dist2_km / dist1_km) ** FATIGUE_FACTOR)) * env_multiplier
 
-            base_predicted_sec = time1_sec * ((dist2_km / dist1_km) ** FATIGUE_FACTOR)
-            predicted_sec = base_predicted_sec * env_multiplier
-
-            pace1_mi = time1_sec / (dist1_km * 0.621371)
-            pace1_km = time1_sec / dist1_km
-            pace2_mi = predicted_sec / (dist2_km * 0.621371)
-            pace2_km = predicted_sec / dist2_km
+            pace1_mi, pace1_km = time1_sec / (dist1_km * 0.621371), time1_sec / dist1_km
+            pace2_mi, pace2_km = predicted_sec / (dist2_km * 0.621371), predicted_sec / dist2_km
 
             st.subheader("📊 Equivalency Results")
-            if env_pct > 0:
-                st.info(
-                    f"🌤️ Weather & Altitude Adjustment Active: **+{env_pct:.1f}%** added for "
-                    f"**{temp_f}°F** and **{altitude_ft:,} ft** elevation."
-                )
-
             res_col1, res_col2 = st.columns(2)
-            with res_col1:
-                st.metric(
-                    label=f"Your {race1_label}",
-                    value=seconds_to_time(time1_sec),
-                    delta=f"{seconds_to_time(pace1_mi)} /mi  |  {seconds_to_time(pace1_km)} /km",
-                    delta_color="off"
-                )
-            with res_col2:
-                st.metric(
-                    label=f"Equivalent {race2_label}",
-                    value=seconds_to_time(predicted_sec),
-                    delta=f"{seconds_to_time(pace2_mi)} /mi  |  {seconds_to_time(pace2_km)} /km",
-                    delta_color="normal"
-                )
+            res_col1.metric(f"Your {race1_label}", seconds_to_time(time1_sec), f"{seconds_to_time(pace1_mi)} /mi  |  {seconds_to_time(pace1_km)} /km", delta_color="off")
+            res_col2.metric(f"Equivalent {race2_label}", seconds_to_time(predicted_sec), f"{seconds_to_time(pace2_mi)} /mi  |  {seconds_to_time(pace2_km)} /km", delta_color="normal")
 
             st.divider()
             st.subheader("🎯 Recommended Training Paces")
-            st.caption(
-                f"Daily workout target paces per mile and per 400m track lap based on your {race1_label} fitness"
-                + (f" (adjusted for {temp_f}°F / {altitude_ft:,} ft):" if env_pct > 0 else ":")
-            )
-
-            training_rows = calculate_training_paces(time1_sec, dist1_km, env_multiplier)
-            st.dataframe(training_rows, use_container_width=True, hide_index=True)
+            st.dataframe(calculate_training_paces(time1_sec, dist1_km, env_multiplier), use_container_width=True, hide_index=True)
 
             st.divider()
             st.subheader(f"⏱️ Lap & Split Calculator ({race2_label})")
-
             shift_pct = (shift_input / 100.0) if strategy_choice != "Even Splits" else 0.0
             interval_km = SPLIT_INTERVALS[split_choice]
-            total_laps = dist2_km / interval_km
-
             first_half_sec = calculate_strategy_split_time(0.0, dist2_km / 2.0, dist2_km, predicted_sec, strategy_choice, shift_pct)
             second_half_sec = predicted_sec - first_half_sec
 
             m_col1, m_col2, m_col3 = st.columns(3)
             m_col1.metric("1st Half Split", seconds_to_time(first_half_sec))
             m_col2.metric("2nd Half Split", seconds_to_time(second_half_sec))
-            m_col3.metric("Total Splits", f"{total_laps:.2f}")
+            m_col3.metric("Total Splits", f"{dist2_km / interval_km:.2f}")
 
             splits_table = []
-            chart_rows = []
             num_full_splits = int(math.floor(dist2_km / interval_km + 1e-9))
             cum_time_sec = 0.0
-            show_tenths = interval_km < 1.0
-
             for i in range(1, num_full_splits + 1):
-                start_km = (i - 1) * interval_km
-                end_km = i * interval_km
-                split_sec = calculate_strategy_split_time(start_km, end_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
+                split_sec = calculate_strategy_split_time((i - 1) * interval_km, i * interval_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
                 cum_time_sec += split_sec
-
-                if split_choice == "400m Track Lap":
-                    dist_label = f"{int(round(end_km * 1000))}m"
-                    short_label = f"Lap {i}"
-                elif split_choice == "1 Kilometer":
-                    dist_label = f"{i} km"
-                    short_label = f"{i} km"
-                else:
-                    dist_label = f"{i} mi"
-                    short_label = f"Mi {i}"
-
+                dist_label = f"{int(round(i * interval_km * 1000))}m" if split_choice == "400m Track Lap" else (f"{i} km" if split_choice == "1 Kilometer" else f"{i} mi")
                 splits_table.append({
                     "Split #": str(i),
                     "Distance": dist_label,
-                    "Split Time": seconds_to_time(split_sec, include_tenths=show_tenths),
+                    "Split Time": seconds_to_time(split_sec, include_tenths=interval_km < 1.0),
                     "Cumulative Time": seconds_to_time(cum_time_sec)
                 })
-                chart_rows.append({"Split": short_label, "Split Duration (sec)": round(split_sec, 1)})
-
-            start_rem_km = num_full_splits * interval_km
-            remainder_km = dist2_km - start_rem_km
-            if remainder_km > 0.005:
-                rem_time_sec = calculate_strategy_split_time(start_rem_km, dist2_km, dist2_km, predicted_sec, strategy_choice, shift_pct)
-                if split_choice == "400m Track Lap":
-                    rem_dist_label = f"{int(round(dist2_km * 1000))}m (Finish)"
-                elif split_choice == "1 Kilometer":
-                    rem_dist_label = f"{dist2_km:.2f} km (Finish)"
-                else:
-                    rem_dist_label = f"{dist2_km * 0.621371:.2f} mi (Finish)"
-
-                splits_table.append({
-                    "Split #": "Final",
-                    "Distance": rem_dist_label,
-                    "Split Time": seconds_to_time(rem_time_sec, include_tenths=True),
-                    "Cumulative Time": seconds_to_time(predicted_sec)
-                })
-
-            if chart_rows:
-                st.write(f"**📈 Split Time Progression ({strategy_choice})**")
-                chart_df = pd.DataFrame(chart_rows)
-                chart_df["Split"] = pd.Categorical(chart_df["Split"], categories=chart_df["Split"].tolist(), ordered=True)
-                st.bar_chart(chart_df, x="Split", y="Split Duration (sec)", color="#38BDF8")
-
-            with st.expander("View Full Lap-by-Lap Pacing Chart & Race-Day Wristband Export", expanded=True):
-                splits_df = pd.DataFrame(splits_table)
-                st.dataframe(splits_df, use_container_width=True, hide_index=True)
-
-                csv_bytes = splits_df.to_csv(index=False).encode("utf-8")
-                safe_race_filename = race2_label.lower().replace(" ", "_")
-                st.download_button(
-                    label="📥 Download Race-Day Split Wristband (CSV)",
-                    data=csv_bytes,
-                    file_name=f"{safe_race_filename}_pacing_wristband.csv",
-                    mime="text/csv"
-                )
-
-            st.divider()
-            st.subheader("📋 Full Distance Breakdown")
-            table_data = []
-            pace_chart_rows = []
-            for name, dist in RACES.items():
-                if dist is not None:
-                    eq_sec = time1_sec * ((dist / dist1_km) ** FATIGUE_FACTOR) * env_multiplier
-                    eq_pace_mi = eq_sec / (dist * 0.621371)
-                    eq_pace_km = eq_sec / dist
-                    table_data.append({
-                        "Race": name,
-                        "Distance": f"{dist:.2f} km",
-                        "Equivalent Time": seconds_to_time(eq_sec),
-                        "Pace (/mi)": seconds_to_time(eq_pace_mi),
-                        "Pace (/km)": seconds_to_time(eq_pace_km)
-                    })
-                    pace_chart_rows.append({
-                        "Race": name,
-                        "Pace (min/mi)": round(eq_pace_mi / 60.0, 2),
-                        "Pace (min/km)": round(eq_pace_km / 60.0, 2)
-                    })
-
-            pace_chart_df = pd.DataFrame(pace_chart_rows)
-            pace_chart_df["Race"] = pd.Categorical(pace_chart_df["Race"], categories=pace_chart_df["Race"].tolist(), ordered=True)
-            st.bar_chart(pace_chart_df, x="Race", y=["Pace (min/mi)", "Pace (min/km)"], stack=False)
-            st.dataframe(table_data, use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(splits_table), use_container_width=True, hide_index=True)
