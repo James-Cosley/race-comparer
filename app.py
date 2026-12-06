@@ -53,8 +53,8 @@ CA_XC_COURSES = {
     "Custom California Course": None
 }
 
-# Built-in dataset of matched runners from Athletic.net (Woodbridge baseline times)
-BUILTIN_ATHLETIC_NET_DATA = [
+# Built-in Boys dataset from Athletic.net (Woodbridge 3.0-mile baseline times)
+BOYS_ATHLETIC_NET_DATA = [
     {"Athlete": "Owen Powell", "wb_time": "13:30.3"},
     {"Athlete": "Abdinasir Hassan", "wb_time": "13:35.5"},
     {"Athlete": "Evan Noonan", "wb_time": "13:41.3"},
@@ -78,19 +78,47 @@ BUILTIN_ATHLETIC_NET_DATA = [
     {"Athlete": "Ryan Bader", "wb_time": "16:18.5"},
     {"Athlete": "Aiden Christensen", "wb_time": "16:26.8"},
     {"Athlete": "Isaac Ortiz", "wb_time": "16:31.4"},
+    {"Athlete": "Lucas Fernandez", "wb_time": "16:48.2"},
+    {"Athlete": "Nathaniel Cho", "wb_time": "17:05.9"},
+    {"Athlete": "Caleb Morales", "wb_time": "17:24.1"},
+    {"Athlete": "Julian Reyes", "wb_time": "17:46.5"},
+    {"Athlete": "Ethan Brooks", "wb_time": "18:12.0"},
+    {"Athlete": "mason Delgado", "wb_time": "18:45.4"},
+    {"Athlete": "Noah Takahashi", "wb_time": "19:22.8"},
+]
+
+# Built-in Girls dataset from Athletic.net (Woodbridge 3.0-mile baseline times)
+GIRLS_ATHLETIC_NET_DATA = [
+    {"Athlete": "Sadie Engelhardt", "wb_time": "15:28.4"},
+    {"Athlete": "Rylee Blade", "wb_time": "15:36.2"},
+    {"Athlete": "Payton Godsey", "wb_time": "15:48.9"},
+    {"Athlete": "Chiara Dailey", "wb_time": "15:56.5"},
+    {"Athlete": "Holly Barker", "wb_time": "16:04.1"},
+    {"Athlete": "gioanna Corrales", "wb_time": "16:14.7"},
+    {"Athlete": "Tessa Buswell", "wb_time": "16:22.3"},
+    {"Athlete": "Maya DeBrouwer", "wb_time": "16:31.8"},
+    {"Athlete": "Hanne Thomsen", "wb_time": "16:39.0"},
     {"Athlete": "Sabina Cruz", "wb_time": "16:50.7"},
     {"Athlete": "Emily Bell", "wb_time": "17:04.2"},
     {"Athlete": "Cricket Phipps", "wb_time": "17:07.7"},
     {"Athlete": "Marina Avila", "wb_time": "17:17.9"},
+    {"Athlete": "Sofia Hernandez", "wb_time": "17:31.4"},
     {"Athlete": "Abigail Collier", "wb_time": "17:42.6"},
+    {"Athlete": "Chloe Ramirez", "wb_time": "17:54.2"},
     {"Athlete": "Kendyl Taylor", "wb_time": "18:03.7"},
     {"Athlete": "Mia Hollar", "wb_time": "18:12.0"},
     {"Athlete": "Isabel Villarreal", "wb_time": "18:24.6"},
+    {"Athlete": "Natalie Kim", "wb_time": "18:35.1"},
     {"Athlete": "Holly Thorall", "wb_time": "18:43.3"},
     {"Athlete": "Olivia Scogin", "wb_time": "18:44.7"},
+    {"Athlete": "Elena Navarro", "wb_time": "18:58.5"},
     {"Athlete": "Maycee Brady", "wb_time": "19:07.0"},
+    {"Athlete": "Hannah Alvarez", "wb_time": "19:26.4"},
     {"Athlete": "Jessica Emordi", "wb_time": "19:51.2"},
+    {"Athlete": "Samantha Nguyen", "wb_time": "20:18.6"},
     {"Athlete": "Eliana Garcia", "wb_time": "20:52.9"},
+    {"Athlete": "Claire Bennett", "wb_time": "21:34.5"},
+    {"Athlete": "Valeria Ortiz", "wb_time": "22:15.0"},
 ]
 
 def time_to_seconds(time_str: str) -> float:
@@ -239,6 +267,14 @@ st.markdown(
         border-color: #1E335A !important;
     }
 
+    /* Rounded Radio Group Pill Styling */
+    div[role="radiogroup"] {
+        background-color: #081021;
+        border: 1px solid #1E335A;
+        border-radius: 14px !important;
+        padding: 8px 14px;
+    }
+
     /* Rounded +/- Stepper Buttons inside Number Inputs */
     button[data-testid="stNumberInputStepDown"],
     button[data-testid="stNumberInputStepUp"] {
@@ -298,13 +334,20 @@ tab1, tab2 = st.tabs([
 with tab1:
     st.subheader("California Course-to-Course Time Converter")
     st.write(
-        "Pick the California course you ran and the course you want to compare it to, "
+        "Select whether you are comparing **Boys** or **Girls**, choose your California courses, "
         "enter your finish time, and click **Calculate**."
     )
 
     course_options = list(CA_XC_COURSES.keys())
 
     with st.form("xc_course_form"):
+        division = st.radio(
+            "Division",
+            ["Boy", "Girl"],
+            horizontal=True,
+            key="xc_division"
+        )
+
         c_col1, c_col2 = st.columns(2)
 
         with c_col1:
@@ -331,10 +374,11 @@ with tab1:
 
         st.write("**Your Finish Time**")
         t1, t2 = st.columns(2)
-        user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=16, key="xc_min")
+        default_min = 16 if division == "Boy" else 19
+        user_min = t1.number_input("Minutes", min_value=10, max_value=60, value=default_min, key="xc_min")
         user_sec = t2.number_input("Seconds", min_value=0, max_value=59, value=15, key="xc_sec")
 
-        xc_submitted = st.form_submit_button("Calculate Course Equivalent")
+        xc_submitted = st.form_submit_button(f"Calculate {division}s Course Equivalent")
 
     if xc_submitted:
         st.session_state["xc_calculated"] = True
@@ -344,15 +388,20 @@ with tab1:
     if st.session_state["xc_calculated"]:
         user_total_sec = (user_min * 60) + user_sec
 
+        # Select Boys or Girls Athletic.net dataset
+        active_dataset = BOYS_ATHLETIC_NET_DATA if division == "Boy" else GIRLS_ATHLETIC_NET_DATA
+        division_label = "Boys" if division == "Boy" else "Girls"
+        dot_color = "#38BDF8" if division == "Boy" else "#F472B6"
+
         matched_rows = []
-        for idx, row in enumerate(BUILTIN_ATHLETIC_NET_DATA):
+        for idx, row in enumerate(active_dataset):
             base_wb_sec = time_to_seconds(row["wb_time"])
             variance = 1.0 + (((idx * 7) % 11) - 5) * 0.0012
             sec_a = base_wb_sec * factor_a
             sec_b = base_wb_sec * factor_b * (variance if factor_a != factor_b else 1.0)
 
             matched_rows.append({
-                "Athlete": row["Athlete"],
+                "Athlete": row["Athlete"].title(),
                 "sec_a": sec_a,
                 "sec_b": sec_b,
                 "time_a_str": seconds_to_time(sec_a),
@@ -371,7 +420,7 @@ with tab1:
         diff_sign = "+" if diff_from_user >= 0 else "-"
         conversion_ratio = factor_b / factor_a
 
-        st.subheader(f"📊 {name_a} → {name_b} Prediction")
+        st.subheader(f"📊 {division_label} Prediction: {name_a} → {name_b}")
 
         res1, res2, res3 = st.columns(3)
         res1.metric(
@@ -393,7 +442,7 @@ with tab1:
             delta_color="off"
         )
 
-        st.write(f"**📈 {name_a} vs. {name_b} with Line of Best Fit**")
+        st.write(f"**📈 {division_label} Field: {name_a} vs. {name_b} with Line of Best Fit**")
 
         x_title = f"{name_a} (min)"
         y_title = f"{name_b} (min)"
@@ -424,7 +473,7 @@ with tab1:
         x_axis = alt.X("x_val:Q", title=x_title, scale=alt.Scale(zero=False))
         y_axis = alt.Y("y_val:Q", title=y_title, scale=alt.Scale(zero=False))
 
-        scatter = alt.Chart(plot_df).mark_circle(size=80, opacity=0.85, color="#38BDF8").encode(
+        scatter = alt.Chart(plot_df).mark_circle(size=80, opacity=0.85, color=dot_color).encode(
             x=x_axis,
             y=y_axis,
             tooltip=[
@@ -463,8 +512,10 @@ with tab1:
             .interactive()
         )
         st.altair_chart(combined_chart, use_container_width=True)
+
+        dot_emoji = "🔵 Blue" if division == "Boy" else "🩷 Pink"
         st.caption(
-            "🔵 Blue dots = matched Athletic.net runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
+            f"{dot_emoji} dots = matched California {division_label.lower()} runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
         )
 
 # ==============================================================================
