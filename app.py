@@ -208,37 +208,72 @@ st.markdown(
         background-color: rgba(5, 8, 20, 0.85);
     }
 
-    /* Form & Expander Containers */
+    /* Rounded Corners Across All Containers, Cards, Tables, Charts & Alerts */
+    [data-testid="stForm"],
+    [data-testid="stExpander"],
+    [data-testid="stMetric"],
+    [data-testid="stDataFrame"],
+    [data-testid="stAlert"],
+    [data-testid="stVegaLiteChart"],
+    iframe {
+        background-color: #0D182E;
+        border: 1px solid #1E335A;
+        border-radius: 18px !important;
+        overflow: hidden !important;
+    }
+
     [data-testid="stForm"], [data-testid="stExpander"] {
-        background-color: #0D182E;
-        border: 1px solid #1E335A;
-        border-radius: 12px;
-        padding: 1rem;
+        padding: 1.15rem;
     }
 
-    /* Metric Cards */
     [data-testid="stMetric"] {
-        background-color: #0D182E;
-        border: 1px solid #1E335A;
-        border-radius: 10px;
-        padding: 12px 16px;
+        padding: 14px 18px;
     }
 
-    /* Primary Calculate Buttons */
+    /* Rounded Dropdowns, Text Inputs & Number Inputs */
+    div[data-baseweb="select"] > div,
+    div[data-baseweb="input"] > div,
+    div[data-baseweb="base-input"] {
+        border-radius: 14px !important;
+        background-color: #081021 !important;
+        border-color: #1E335A !important;
+    }
+
+    /* Rounded +/- Stepper Buttons inside Number Inputs */
+    button[data-testid="stNumberInputStepDown"],
+    button[data-testid="stNumberInputStepUp"] {
+        border-radius: 10px !important;
+    }
+
+    /* Rounded Dropdown Popover Menus */
+    ul[data-baseweb="menu"],
+    div[data-baseweb="popover"] > div {
+        border-radius: 14px !important;
+        background-color: #0D182E !important;
+        border: 1px solid #1E335A !important;
+    }
+
+    /* Rounded Tabs */
+    button[data-baseweb="tab"] {
+        border-radius: 14px 14px 0 0 !important;
+        padding: 0.5rem 1rem !important;
+    }
+
+    /* Rounded Primary Calculate Buttons */
     div.stButton > button, div[data-testid="stFormSubmitButton"] > button {
         background: linear-gradient(90deg, #1D4ED8 0%, #2563EB 100%);
         color: #FFFFFF;
         border: 1px solid #3B82F6;
-        border-radius: 8px;
+        border-radius: 14px !important;
         font-weight: 600;
-        padding: 0.55rem 1.25rem;
+        padding: 0.6rem 1.25rem;
         width: 100%;
         transition: all 0.2s ease;
     }
     div.stButton > button:hover, div[data-testid="stFormSubmitButton"] > button:hover {
         background: linear-gradient(90deg, #2563EB 0%, #3B82F6 100%);
         border-color: #60A5FA;
-        box-shadow: 0 0 12px rgba(59, 130, 246, 0.45);
+        box-shadow: 0 0 14px rgba(59, 130, 246, 0.5);
     }
 
     /* Text & Labels */
