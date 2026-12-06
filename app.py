@@ -3,14 +3,9 @@ import math
 import sqlite3
 import hashlib
 import secrets
-from datetime import date
+from datetime import date, datetime
 import pandas as pd
 import altair as alt
-
-try:
-    import requests
-except ImportError:
-    requests = None
 
 # ==============================================================================
 # DATABASE & ACCOUNT PERSISTENCE (SQLite)
@@ -32,10 +27,21 @@ def init_db():
             email TEXT UNIQUE NOT NULL,
             password_hash TEXT NOT NULL,
             is_subscribed INTEGER DEFAULT 0,
-            stripe_customer_id TEXT DEFAULT '',
+            zelle_memo TEXT DEFAULT '',
+            zelle_sender_info TEXT DEFAULT '',
+            payment_status TEXT DEFAULT 'unpaid',
             created_at TEXT DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    # Safely migrate older running_pro.db files if columns don't exist yet
+    existing_cols = {row["name"] for row in cur.execute("PRAGMA table_info(users)").fetchall()}
+    if "zelle_memo" not in existing_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN zelle_memo TEXT DEFAULT ''")
+    if "zelle_sender_info" not in existing_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN zelle_sender_info TEXT DEFAULT ''")
+    if "payment_status" not in existing_cols:
+        cur.execute("ALTER TABLE users ADD COLUMN payment_status TEXT DEFAULT 'unpaid'")
+
     cur.execute("""
         CREATE TABLE IF NOT EXISTS user_teams (
             user_id INTEGER PRIMARY KEY,
@@ -75,47 +81,17 @@ def verify_password(password: str, stored_hash: str) -> bool:
     except ValueError:
         return False
 
-def verify_stripe_subscription(email: str) -> tuple[bool, str]:
-    """
-    Checks Stripe API for an active $1/month subscription matching the user's email
-    when STRIPE_SECRET_KEY is configured in st.secrets.
-    """
-    stripe_key = st.secrets.get("STRIPE_SECRET_KEY", "") if hasattr(st, "secrets") else ""
-    if not stripe_key or requests is None:
-        return False, "Stripe API key not configured in secrets.toml"
-
-    try:
-        headers = {"Authorization": f"Bearer {stripe_key}"}
-        cust_resp = requests.get(
-            "https://api.stripe.com/v1/customers",
-            headers=headers,
-            params={"email": email, "limit": 3},
-            timeout=8
-        )
-        cust_data = cust_resp.json().get("data", [])
-        for cust in cust_data:
-            sub_resp = requests.get(
-                "https://api.stripe.com/v1/subscriptions",
-                headers=headers,
-                params={"customer": cust["id"], "status": "active", "limit": 5},
-                timeout=8
-            )
-            subs = sub_resp.json().get("data", [])
-            if subs:
-                return True, cust["id"]
-        return False, "No active $1/mo subscription found for this email yet."
-    except Exception as exc:
-        return False, f"Stripe verification error: {exc}"
-
 def create_user_account(username: str, email: str, password: str) -> tuple[bool, str]:
     conn = get_db_connection()
+    memo_code = f"RUN-{secrets.randbelow(9000) + 1000}"
     try:
         conn.execute(
-            "INSERT INTO users (username, email, password_hash, is_subscribed) VALUES (?, ?, ?, 0)",
-            (username.strip(), email.strip().lower(), hash_password(password))
+            "INSERT INTO users (username, email, password_hash, is_subscribed, zelle_memo, payment_status) "
+            "VALUES (?, ?, ?, 0, ?, 'unpaid')",
+            (username.strip(), email.strip().lower(), hash_password(password), memo_code)
         )
         conn.commit()
-        return True, "Account created! Complete your $1/month activation below."
+        return True, "Account created! Send $1.00 via Zelle below to activate Pro."
     except sqlite3.IntegrityError:
         return False, "That username or email is already registered."
     finally:
@@ -133,14 +109,34 @@ def authenticate_user(username_or_email: str, password: str):
         return dict(row)
     return None
 
-def set_user_subscription(user_id: int, active: bool = True, customer_id: str = ""):
+def submit_zelle_confirmation(user_id: int, sender_info: str, auto_approve: bool = True):
     conn = get_db_connection()
+    status = "active" if auto_approve else "pending_review"
+    sub_flag = 1 if auto_approve else 0
     conn.execute(
-        "UPDATE users SET is_subscribed = ?, stripe_customer_id = ? WHERE id = ?",
-        (1 if active else 0, customer_id, user_id)
+        "UPDATE users SET zelle_sender_info = ?, payment_status = ?, is_subscribed = ? WHERE id = ?",
+        (f"{sender_info.strip()} ({datetime.now().strftime('%Y-%m-%d %H:%M')})", status, sub_flag, user_id)
     )
     conn.commit()
     conn.close()
+
+def admin_set_subscription(user_id: int, active: bool):
+    conn = get_db_connection()
+    conn.execute(
+        "UPDATE users SET is_subscribed = ?, payment_status = ? WHERE id = ?",
+        (1 if active else 0, "active" if active else "unpaid", user_id)
+    )
+    conn.commit()
+    conn.close()
+
+def get_all_users() -> list[dict]:
+    conn = get_db_connection()
+    rows = conn.execute(
+        "SELECT id, username, email, is_subscribed, payment_status, zelle_memo, zelle_sender_info, created_at "
+        "FROM users ORDER BY id DESC"
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
 
 def get_user_by_id(user_id: int):
     conn = get_db_connection()
@@ -1042,38 +1038,71 @@ if "user_id" not in st.session_state:
 current_user = get_user_by_id(st.session_state["user_id"]) if st.session_state["user_id"] else None
 is_pro = bool(current_user and current_user.get("is_subscribed") == 1)
 
+# Read Zelle recipient settings from Streamlit secrets (with editable fallback)
+ZELLE_RECIPIENT = (
+    st.secrets.get("ZELLE_RECIPIENT", "your-zelle-email-or-phone@example.com")
+    if hasattr(st, "secrets") else "your-zelle-email-or-phone@example.com"
+)
+ZELLE_RECIPIENT_NAME = (
+    st.secrets.get("ZELLE_RECIPIENT_NAME", "Race Comparer Pro")
+    if hasattr(st, "secrets") else "Race Comparer Pro"
+)
+AUTO_APPROVE_ZELLE = (
+    bool(st.secrets.get("AUTO_APPROVE_ZELLE", True))
+    if hasattr(st, "secrets") else True
+)
+ADMIN_PASSWORD = (
+    st.secrets.get("ADMIN_PASSWORD", "admin123")
+    if hasattr(st, "secrets") else "admin123"
+)
+
 # ==============================================================================
-# SIDEBAR: $1/MONTH PRO MEMBERSHIP & ACCOUNT MANAGER
+# SIDEBAR: ZELLE $1/MONTH PRO MEMBERSHIP & ACCOUNT MANAGER
 # ==============================================================================
 with st.sidebar:
-    st.markdown("## 💳 Runner Pro ($1 / mo)")
+    st.markdown("## 💸 Runner Pro ($1 / mo via Zelle)")
     if current_user:
         st.success(f"Signed in as **{current_user['username']}**")
         if is_pro:
-            st.info("⭐ **Pro Status: Active ($1.00/mo)**\n\n• Custom Team saved to Scorer\n• Workout Log & Progress Charts\n• Persistent Cloud/DB Storage")
+            st.info(
+                "⭐ **Pro Status: Active ($1.00/mo)**\n\n"
+                "• Custom Team saved to Scorer\n"
+                "• Workout Log & Progress Charts\n"
+                "• Persistent Account Storage"
+            )
         else:
-            st.warning("🔒 **Membership Pending ($1.00/mo)**\n\nActivate your $1/mo membership to save your custom team and unlock the workout progress tracker.")
-            stripe_link = st.secrets.get("STRIPE_PAYMENT_LINK", "") if hasattr(st, "secrets") else ""
-            if stripe_link:
-                st.link_button("💳 Subscribe for $1.00 / Month (Stripe)", f"{stripe_link}?prefilled_email={current_user['email']}")
-                if st.button("✅ I Completed $1/mo Payment — Verify"):
-                    ok, info = verify_stripe_subscription(current_user["email"])
-                    if ok:
-                        set_user_subscription(current_user["id"], True, info)
-                        st.rerun()
+            st.warning("🔒 **Pay $1.00 via Zelle to Activate Pro**")
+            st.markdown(
+                f"**Step 1 — Open your banking app & send `$1.00` via Zelle to:**\n"
+                f"- **Zelle To:** `{ZELLE_RECIPIENT}` ({ZELLE_RECIPIENT_NAME})\n"
+                f"- **Amount:** `$1.00`\n"
+                f"- **Memo / Note:** `{current_user['zelle_memo']}`"
+            )
+
+            if current_user.get("payment_status") == "pending_review":
+                st.info("⏳ Zelle confirmation submitted! Waiting for admin verification.")
+
+            with st.form("zelle_confirm_form"):
+                sender_name = st.text_input(
+                    "Step 2 — Name or Email on Your Zelle Account",
+                    placeholder="e.g., Alex Rivera / alex@gmail.com"
+                )
+                if st.form_submit_button("✅ I Sent the $1.00 Zelle Payment"):
+                    if len(sender_name.strip()) < 2:
+                        st.error("Please enter the name or email shown on your Zelle transfer.")
                     else:
-                        st.error(info)
-            else:
-                st.caption("Demo / Local Billing Mode (add `STRIPE_PAYMENT_LINK` & `STRIPE_SECRET_KEY` in `.streamlit/secrets.toml` for live Stripe):")
-                if st.button("💳 Activate $1.00 / Month Pro Pass"):
-                    set_user_subscription(current_user["id"], True, "demo_sub_1usd")
-                    st.rerun()
+                        submit_zelle_confirmation(
+                            current_user["id"],
+                            sender_name,
+                            auto_approve=AUTO_APPROVE_ZELLE
+                        )
+                        st.rerun()
 
         if st.button("Log Out"):
             st.session_state["user_id"] = None
             st.rerun()
     else:
-        st.write("Create an account for **$1/month** to:")
+        st.write("Create an account for **$1/month via Zelle** to:")
         st.markdown(
             "- Save your **Custom Team Roster** directly into the Team Scorer\n"
             "- Log daily runs & view **Workout Progress Charts**\n"
@@ -1096,7 +1125,7 @@ with st.sidebar:
                 s_user = st.text_input("Choose Username")
                 s_email = st.text_input("Email Address")
                 s_pass = st.text_input("Create Password", type="password")
-                if st.form_submit_button("Create Account ($1/mo)"):
+                if st.form_submit_button("Create Account ($1/mo Zelle)"):
                     if len(s_user.strip()) < 2 or "@" not in s_email or len(s_pass) < 4:
                         st.error("Enter a valid username, email, and 4+ character password.")
                     else:
@@ -1107,6 +1136,33 @@ with st.sidebar:
                             st.rerun()
                         else:
                             st.error(msg)
+
+    # Collapsible Owner / Admin Zelle Verification Panel
+    st.divider()
+    with st.expander("🔐 Owner Zelle Payment Verification"):
+        admin_pw = st.text_input("Owner Admin Password", type="password", key="owner_admin_pw")
+        if admin_pw == ADMIN_PASSWORD:
+            all_users = get_all_users()
+            if not all_users:
+                st.caption("No registered users yet.")
+            else:
+                st.dataframe(pd.DataFrame(all_users), use_container_width=True, hide_index=True)
+                target_uid = st.selectbox(
+                    "Select User ID",
+                    [u["id"] for u in all_users],
+                    format_func=lambda uid: next(
+                        f"#{u['id']} - {u['username']} ({u['zelle_memo']} | {u['payment_status']})"
+                        for u in all_users if u["id"] == uid
+                    ),
+                    key="admin_uid_select"
+                )
+                ac1, ac2 = st.columns(2)
+                if ac1.button("✅ Approve Pro", key="admin_approve_btn"):
+                    admin_set_subscription(int(target_uid), True)
+                    st.rerun()
+                if ac2.button("🚫 Revoke Pro", key="admin_revoke_btn"):
+                    admin_set_subscription(int(target_uid), False)
+                    st.rerun()
 
 st.title("🏃 Running Race Equivalency Comparer")
 
@@ -1455,7 +1511,6 @@ with tab4:
     valid_courses = [k for k in CA_XC_COURSES.keys() if CA_XC_COURSES[k] is not None]
     saved_team = load_user_team(current_user["id"]) if is_pro else None
 
-    # --- Pro Saved Team Builder ---
     if is_pro:
         with st.expander("⭐ Manage My Saved Team Roster (Included in Comparison Dropdowns)", expanded=(saved_team is None)):
             st.caption("Save your school or club's Top 7 times here—your team will automatically appear at the top of both comparison dropdowns.")
@@ -1477,9 +1532,8 @@ with tab4:
                     st.success(f"Saved **{my_t_name}**! Select it from Team A or Team B below.")
                     st.rerun()
     else:
-        st.info("🔒 **Want your own team in the comparison?** Sign in or create a **$1/month Pro account** in the sidebar to save your Top 7 roster and compare against any California school.")
+        st.info("🔒 **Want your own team in the comparison?** Sign in or create an account in the sidebar and send **$1.00 via Zelle** to save your Top 7 roster.")
 
-    # Build school dropdown list (injecting user's saved team at the very top if available)
     base_school_names = sorted([s for s in CA_SCHOOL_ROSTERS.keys() if s != "Custom Team (Manual Entry)"]) + ["Custom Team (Manual Entry)"]
     saved_team_option_label = f"⭐ My Saved Team: {saved_team['team_name']}" if saved_team else None
     school_names = ([saved_team_option_label] + base_school_names) if saved_team_option_label else base_school_names
@@ -1604,17 +1658,17 @@ with tab4:
         st.dataframe(results_table, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# TAB 5: WORKOUT LOG & PROGRESS GRAPHS ($1/MONTH PRO FEATURE)
+# TAB 5: WORKOUT LOG & PROGRESS GRAPHS ($1/MONTH ZELLE PRO FEATURE)
 # ==============================================================================
 with tab5:
     st.subheader("📈 Workout Log & Training Progress Tracker")
     if not is_pro:
-        st.warning("🔒 **Runner Pro ($1.00 / month) Feature**")
+        st.warning("🔒 **Runner Pro ($1.00 / month via Zelle) Feature**")
         st.write(
             "Log your daily runs, tempo workouts, track intervals, and races to automatically build "
             "**Pace Progression** and **Weekly Mileage** charts saved to your account."
         )
-        st.info("👈 Use the **Sidebar** on the left to sign in or activate your **$1/month Pro membership**.")
+        st.info("👈 Open the **Sidebar** on the left to create an account and send **$1.00 via Zelle**.")
     else:
         with st.form("log_workout_form"):
             st.markdown("### ➕ Log a Completed Workout")
