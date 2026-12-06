@@ -19,6 +19,8 @@ SPLIT_INTERVALS = {
     "1 Mile": 1.60934
 }
 
+DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
 FATIGUE_FACTOR = 1.06
 
 # Major California High School Cross-Country Courses
@@ -654,29 +656,32 @@ def calculate_training_paces(time_sec: float, dist_km: float, env_multiplier: fl
         })
     return rows
 
-def generate_goal_training_plan(
+def generate_day_by_day_training_plan(
     current_wb_sec: float,
     goal_wb_sec: float,
     weeks: int,
-    days_per_week: int,
+    off_days: list[str],
     base_miles: int,
-    goal_course_label: str
-) -> list[dict]:
+    goal_course_label: str,
+    goal_time_str: str
+) -> tuple[list[dict], list[dict]]:
     """
-    Builds a progressive multi-week training schedule bridging current fitness
-    to target race fitness, tapering in the final week before the goal race.
+    Builds a complete Monday-Sunday daily schedule for every week, respecting
+    the user's chosen Off/Rest Day(s) and building progressively to Race Day.
+    Returns (weekly_grid_rows, daily_log_rows).
     """
     is_hilly = any(
         k in goal_course_label
         for k in ["Mt. SAC", "Crystal Springs", "Morley Field", "Willow Hill", "Lake Casitas", "Elysian", "Hidden Valley"]
     )
-    hill_note = " + 6x20s hill sprints" if is_hilly else " + 6x100m flat strides"
-    goal_short = goal_course_label.split(" (")[0]
+    hill_note = " + 6x20s hill sprints" if is_hilly else " + 6x100m strides"
+    goal_short = goal_course_label.split(" (")[0].replace("Track / Road: ", "")
 
-    plan_rows = []
+    weekly_grid_rows = []
+    daily_log_rows = []
+
     for w in range(1, weeks + 1):
         progress = (w - 1) / max(1, weeks - 1)
-        # Taper fitness slightly back to race sharpness in final week
         if w == weeks:
             phase = "Race Week Taper"
             vol_mult = 0.65
@@ -686,55 +691,103 @@ def generate_goal_training_plan(
             vol_mult = 0.88
             fitness_sec = current_wb_sec + (goal_wb_sec - current_wb_sec) * 0.95
         elif progress < 0.45:
-            phase = "Aerobic Base & Strength"
+            phase = "Aerobic Base"
             vol_mult = 0.95 + 0.15 * (progress / 0.45)
             fitness_sec = current_wb_sec + (goal_wb_sec - current_wb_sec) * (progress * 0.85)
         else:
-            phase = "Race-Specific Threshold"
+            phase = "Race-Specific"
             vol_mult = 1.12 - 0.10 * ((progress - 0.45) / 0.55)
             fitness_sec = current_wb_sec + (goal_wb_sec - current_wb_sec) * progress
 
         week_miles = max(12, int(round(base_miles * vol_mult)))
-        long_run_mi = max(4, int(round(week_miles * 0.26)))
-
-        # Compute paces for this week's fitness level (3.0 mi Woodbridge baseline = 4.82803 km)
         pace_3mi = fitness_sec / 3.0
-        easy_mi = f"{seconds_to_time(pace_3mi * 1.26)}–{seconds_to_time(pace_3mi * 1.36)}/mi"
-        tempo_mi = f"{seconds_to_time(pace_3mi * 1.12)}/mi"
-        thresh_mi = f"{seconds_to_time(pace_3mi * 1.07)}/mi"
+        easy_pace = f"{seconds_to_time(pace_3mi * 1.26)}–{seconds_to_time(pace_3mi * 1.36)}/mi"
+        tempo_pace = f"{seconds_to_time(pace_3mi * 1.12)}/mi"
+        thresh_pace = f"{seconds_to_time(pace_3mi * 1.07)}/mi"
         vo2_400 = seconds_to_time((pace_3mi * 0.99) * (400.0 / 1609.344), include_tenths=True)
         race_400 = seconds_to_time((pace_3mi * 1.01) * (400.0 / 1609.344), include_tenths=True)
 
+        # Determine active running days in Mon-Sun order
+        active_days = [d for d in DAYS_OF_WEEK if d not in off_days]
+        if not active_days:
+            active_days = ["Monday", "Tuesday", "Thursday", "Saturday"]
+
+        # Define the ordered session list for active days
+        long_mi = max(4, int(round(week_miles * 0.27)))
+        rem_miles = max(6, week_miles - long_mi)
+        num_other = max(1, len(active_days) - 1)
+        std_mi = max(2, int(round(rem_miles / num_other)))
+
         if phase == "Race Week Taper":
-            workout_1 = f"4x800m @ goal effort ({race_400}/lap) w/ 2:00 rest"
-            workout_2 = f"20 min easy shakeout ({easy_mi}) + 4x100m strides"
-            long_desc = f"RACE DAY: {goal_short}"
+            w1_text = f"Track Sharpener: 4x800m @ {race_400}/400m (2:00 rest) + 2 mi easy"
+            w2_text = f"Pre-Race Shakeout: 2.5 mi easy ({easy_pace}) + 4x100m strides"
+            long_text = f"🏁 RACE DAY: {goal_short} (Target: {goal_time_str})"
         elif phase == "Peak / Sharpening":
-            workout_1 = f"5x1000m @ {vo2_400}/400m w/ 2:30 jog rest"
-            workout_2 = f"2 mi tempo @ {tempo_mi} + 4x200m fast"
-            long_desc = f"{long_run_mi} mi steady ({easy_mi})"
-        elif phase == "Aerobic Base & Strength":
+            w1_text = f"VO2 Max Intervals: 5x1000m @ {vo2_400}/400m (2:30 jog) + 2 mi w/u & c/d"
+            w2_text = f"Tempo + Speed: 2 mi tempo @ {tempo_pace} + 4x200m fast + 2 mi easy"
+            long_text = f"Long Run: {long_mi} mi steady ({easy_pace})"
+        elif phase == "Aerobic Base":
             reps = 3 if week_miles < 28 else 4
-            workout_1 = f"{reps}x1 Mile @ threshold ({thresh_mi}) w/ 90s rest"
-            workout_2 = f"20–25 min progression tempo @ {tempo_mi}{hill_note}"
-            long_desc = f"{long_run_mi} mi aerobic long run ({easy_mi})"
+            w1_text = f"Threshold Repeats: {reps}x1 Mile @ {thresh_pace} (90s rest) + 2 mi w/u & c/d"
+            w2_text = f"Progression Tempo: 20–25 min @ {tempo_pace}{hill_note}"
+            long_text = f"Aerobic Long Run: {long_mi} mi ({easy_pace})"
         else:
             reps = 4 if week_miles < 30 else 5
-            workout_1 = f"{reps}x1200m @ {vo2_400}/400m w/ 2:00 rest"
-            workout_2 = f"25 min cruise tempo @ {thresh_mi}{hill_note}"
-            long_desc = f"{long_run_mi} mi hilly long run ({easy_mi})"
+            w1_text = f"Race-Pace Intervals: {reps}x1200m @ {vo2_400}/400m (2:00 rest) + 2 mi w/u & c/d"
+            w2_text = f"Cruise Tempo: 25 min @ {thresh_pace}{hill_note}"
+            long_text = f"Hilly Long Run: {long_mi} mi ({easy_pace})"
 
-        plan_rows.append({
-            "Week": f"Week {w}",
-            "Phase": phase,
-            "Weekly Miles": f"{week_miles} mi ({days_per_week}d)",
-            "Easy Pace": easy_mi,
-            "Key Workout 1": workout_1,
-            "Key Workout 2": workout_2,
-            "Long Run / Race": long_desc
-        })
+        # Assign sessions onto active days so Key Workouts never sit back-to-back
+        n_act = len(active_days)
+        session_map = {d: "🛑 OFF / Complete Rest & Mobility" for d in DAYS_OF_WEEK}
 
-    return plan_rows
+        if n_act == 1:
+            session_map[active_days[0]] = long_text
+        elif n_act == 2:
+            session_map[active_days[0]] = w1_text
+            session_map[active_days[1]] = long_text
+        elif n_act == 3:
+            session_map[active_days[0]] = w1_text
+            session_map[active_days[1]] = f"Easy Recovery: {std_mi} mi @ {easy_pace}"
+            session_map[active_days[2]] = long_text
+        else:
+            # Put Long Run / Race Day on last active day (usually Saturday)
+            long_idx = n_act - 1
+            # Put Key Workout 1 early (index 1 if index 0 is Monday, else index 0)
+            w1_idx = 1 if n_act >= 5 else 0
+            # Put Key Workout 2 at least 2 days after Workout 1 and before Long Run
+            w2_idx = min(long_idx - 1, w1_idx + 2)
+            if w2_idx == w1_idx:
+                w2_idx = min(long_idx - 1, w1_idx + 1)
+
+            for idx, day_name in enumerate(active_days):
+                if idx == long_idx:
+                    session_map[day_name] = long_text
+                elif idx == w1_idx:
+                    session_map[day_name] = w1_text
+                elif idx == w2_idx and w2_idx != long_idx:
+                    session_map[day_name] = w2_text
+                elif idx == long_idx - 1 and phase == "Race Week Taper":
+                    session_map[day_name] = f"Pre-Race Shakeout: 2 mi easy ({easy_pace}) + 4x100m strides"
+                else:
+                    extra = hill_note if idx % 2 == 0 else ""
+                    session_map[day_name] = f"Easy Run: {std_mi} mi @ {easy_pace}{extra}"
+
+        grid_row = {
+            "Week": f"Week {w} ({phase})",
+            "Miles": f"{week_miles} mi",
+        }
+        for d in DAYS_OF_WEEK:
+            grid_row[d] = session_map[d]
+            daily_log_rows.append({
+                "Week": f"Week {w}",
+                "Phase": phase,
+                "Day": d,
+                "Workout / Daily Plan": session_map[d]
+            })
+        weekly_grid_rows.append(grid_row)
+
+    return weekly_grid_rows, daily_log_rows
 
 # --- Page Setup & Dark Blue/Black Theme ---
 st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
@@ -775,7 +828,7 @@ st.markdown(
         padding: 14px 18px;
     }
 
-    /* Rounded Dropdowns, Text Inputs & Number Inputs */
+    /* Rounded Dropdowns, Text Inputs, MultiSelects & Number Inputs */
     div[data-baseweb="select"] > div,
     div[data-baseweb="input"] > div,
     div[data-baseweb="base-input"] {
@@ -1067,16 +1120,15 @@ with tab1:
         st.dataframe(all_courses_rows, use_container_width=True, hide_index=True, height=440)
 
 # ==============================================================================
-# TAB 2: GOAL RACE & CUSTOM TRAINING PLAN GENERATOR
+# TAB 2: DAY-BY-DAY GOAL TRAINING PLAN GENERATOR (WITH CUSTOM OFF DAYS)
 # ==============================================================================
 with tab2:
-    st.subheader("📅 Goal Race & Custom Training Plan Generator")
+    st.subheader("📅 Day-by-Day Goal Training Plan Generator")
     st.write(
-        "Enter a **race time you recently ran and where that race was**, then enter the **target race/course "
-        "and goal time** you want to hit. We'll build a week-by-week training plan with exact workout paces to get you there."
+        "Enter your **current race time and course**, your **goal race and target time**, and choose your "
+        "**off day(s)**. We'll build a complete **Monday–Sunday daily workout calendar** to get you there."
     )
 
-    # Combine all 27 California XC courses + standard track/road distances
     plan_race_options = {}
     for c_label, c_data in CA_XC_COURSES.items():
         if c_data is not None:
@@ -1084,7 +1136,6 @@ with tab2:
     for r_name, r_km in RACES.items():
         if r_km is not None:
             r_mi = r_km * 0.621371
-            # Convert standard road/track race onto Woodbridge 3.0-mi baseline using Riegel fatigue
             wb_factor = (r_mi / 3.0) ** FATIGUE_FACTOR
             plan_race_options[f"Track / Road: {r_name}"] = {"dist_mi": r_mi, "factor": wb_factor}
 
@@ -1118,27 +1169,32 @@ with tab2:
             goal_sec = g_t2.number_input("Goal Seconds", min_value=0, max_value=59, value=30, key="gp_goal_sec")
 
         st.divider()
-        s_col1, s_col2, s_col3 = st.columns(3)
-        plan_weeks = s_col1.slider("Weeks Until Goal Race", min_value=4, max_value=16, value=8, step=1, key="gp_weeks")
-        days_per_week = s_col2.slider("Running Days / Week", min_value=4, max_value=7, value=6, step=1, key="gp_days")
-        current_mpw = s_col3.number_input("Current Weekly Mileage", min_value=10, max_value=85, value=28, step=2, key="gp_mpw")
+        s_col1, s_col2, s_col3 = st.columns([1.4, 1, 1])
+        off_days_selected = s_col1.multiselect(
+            "Select Off / Rest Day(s) Each Week",
+            DAYS_OF_WEEK,
+            default=["Sunday"],
+            key="gp_off_days"
+        )
+        plan_weeks = s_col2.slider("Weeks to Goal", min_value=4, max_value=16, value=8, step=1, key="gp_weeks")
+        current_mpw = s_col3.number_input("Starting Miles / Wk", min_value=10, max_value=85, value=28, step=2, key="gp_mpw")
 
-        gp_submitted = st.form_submit_button("Generate My Custom Training Plan")
+        gp_submitted = st.form_submit_button("Generate My Day-by-Day Training Plan")
 
     cur_total_sec = (cur_min * 60) + cur_sec
     goal_total_sec = (goal_min * 60) + goal_sec
 
-    if cur_total_sec <= 0 or goal_total_sec <= 0:
+    if len(off_days_selected) >= 6:
+        st.warning("Please leave at least 2 running days per week (select 5 or fewer off days).")
+    elif cur_total_sec <= 0 or goal_total_sec <= 0:
         st.warning("Please enter valid times greater than 0 seconds for both your current race and goal race.")
     else:
         cur_info = plan_race_options[cur_race_choice]
         goal_info = plan_race_options[goal_race_choice]
 
-        # Normalize both races onto the Woodbridge 3.0-mile baseline so courses can be compared apples-to-apples
         cur_wb_sec = cur_total_sec / cur_info["factor"]
         goal_wb_sec = goal_total_sec / goal_info["factor"]
 
-        # What the runner's current fitness already equates to on the Goal Race course
         cur_equiv_on_goal_sec = cur_wb_sec * goal_info["factor"]
         time_to_drop_sec = cur_equiv_on_goal_sec - goal_total_sec
         pct_improvement = (time_to_drop_sec / cur_equiv_on_goal_sec) * 100.0
@@ -1146,6 +1202,7 @@ with tab2:
 
         cur_short = cur_race_choice.split(" (")[0].replace("Track / Road: ", "")
         goal_short = goal_race_choice.split(" (")[0].replace("Track / Road: ", "")
+        off_days_label = ", ".join(off_days_selected) if off_days_selected else "None (7 days/wk)"
 
         st.subheader(f"🎯 Goal Breakdown: {cur_short} → {goal_short}")
 
@@ -1177,45 +1234,56 @@ with tab2:
                 delta_color="normal"
             )
 
-        # Coach feedback banner based on realistic physiological progression
         if time_to_drop_sec <= 0:
             st.success(
                 f"✅ Your **{seconds_to_time(cur_total_sec)}** at **{cur_short}** already converts to "
-                f"**{seconds_to_time(cur_equiv_on_goal_sec)}** at **{goal_short}**. This plan sharpens your "
-                f"speed and race-specific pacing to lock in your **{seconds_to_time(goal_total_sec)}** goal."
+                f"**{seconds_to_time(cur_equiv_on_goal_sec)}** at **{goal_short}** (Off day(s): **{off_days_label}**)."
             )
         elif pct_improvement <= plan_weeks * 0.75:
             st.info(
-                f"💪 **Realistic & Achievable Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** "
-                f"(**{pct_improvement:.1f}%**) over **{plan_weeks} weeks** is right in the sweet spot for "
-                f"progressive aerobic and threshold training."
+                f"💪 **Achievable Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** (**{pct_improvement:.1f}%**) "
+                f"over **{plan_weeks} weeks** with **{off_days_label}** scheduled as your weekly rest day(s)."
             )
         else:
             st.warning(
-                f"🔥 **Ambitious Stretch Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** "
-                f"(**{pct_improvement:.1f}%**) in **{plan_weeks} weeks** requires consistent recovery, sleep, "
-                f"and hitting every threshold and VO2 max session without overtraining."
+                f"🔥 **Ambitious Stretch Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** (**{pct_improvement:.1f}%**) "
+                f"in **{plan_weeks} weeks** requires strict recovery on your **{off_days_label}** off day(s)."
             )
 
-        plan_table = generate_goal_training_plan(
+        weekly_grid_rows, daily_log_rows = generate_day_by_day_training_plan(
             current_wb_sec=cur_wb_sec,
             goal_wb_sec=goal_wb_sec,
             weeks=plan_weeks,
-            days_per_week=days_per_week,
+            off_days=off_days_selected,
             base_miles=current_mpw,
-            goal_course_label=goal_race_choice
+            goal_course_label=goal_race_choice,
+            goal_time_str=seconds_to_time(goal_total_sec)
         )
 
-        plan_df = pd.DataFrame(plan_table)
-        st.dataframe(plan_df, use_container_width=True, hide_index=True, height=420)
-
-        plan_csv = plan_df.to_csv(index=False).encode("utf-8")
-        st.download_button(
-            label=f"📥 Download {plan_weeks}-Week Training Plan (CSV)",
-            data=plan_csv,
-            file_name=f"goal_training_plan_{goal_short.lower().replace(' ', '_')}.csv",
-            mime="text/csv"
+        # Interactive Single-Week Day-by-Day Spotlight
+        st.write("**📆 Inspect Any Week Day-by-Day**")
+        selected_week_num = st.selectbox(
+            "Choose Week to View Daily Breakdown",
+            [f"Week {w}" for w in range(1, plan_weeks + 1)],
+            index=0,
+            key="gp_week_inspect"
         )
+        single_week_days = [r for r in daily_log_rows if r["Week"] == selected_week_num]
+        st.dataframe(single_week_days, use_container_width=True, hide_index=True)
+
+        # Full Multi-Week Monday–Sunday Calendar Grid
+        with st.expander(f"📋 View Full {plan_weeks}-Week Monday–Sunday Schedule", expanded=True):
+            grid_df = pd.DataFrame(weekly_grid_rows)
+            st.dataframe(grid_df, use_container_width=True, hide_index=True, height=400)
+
+            daily_df = pd.DataFrame(daily_log_rows)
+            plan_csv = daily_df.to_csv(index=False).encode("utf-8")
+            st.download_button(
+                label=f"📥 Download Full {plan_weeks}-Week Daily Training Schedule (CSV)",
+                data=plan_csv,
+                file_name=f"daily_training_plan_{goal_short.lower().replace(' ', '_')}.csv",
+                mime="text/csv"
+            )
 
 # ==============================================================================
 # TAB 3: TOP 50 BOYS & GIRLS LEADERBOARDS AT ALL BIG CA RACES
