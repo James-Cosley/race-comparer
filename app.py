@@ -240,7 +240,6 @@ TOP_50_GIRLS_ROSTER = [
 ]
 
 # Comprehensive California High School Directory (Woodbridge 3.0-mi Equivalent Top-7 Rosters)
-# Format: "School Name (Section)": {"boys": [7 times], "girls": [7 times]}
 CA_SCHOOL_ROSTERS = {
     "Dana Hills (SS)": {
         "boys": ["13:41", "14:18", "14:29", "14:37", "14:44", "14:56", "15:09"],
@@ -655,6 +654,88 @@ def calculate_training_paces(time_sec: float, dist_km: float, env_multiplier: fl
         })
     return rows
 
+def generate_goal_training_plan(
+    current_wb_sec: float,
+    goal_wb_sec: float,
+    weeks: int,
+    days_per_week: int,
+    base_miles: int,
+    goal_course_label: str
+) -> list[dict]:
+    """
+    Builds a progressive multi-week training schedule bridging current fitness
+    to target race fitness, tapering in the final week before the goal race.
+    """
+    is_hilly = any(
+        k in goal_course_label
+        for k in ["Mt. SAC", "Crystal Springs", "Morley Field", "Willow Hill", "Lake Casitas", "Elysian", "Hidden Valley"]
+    )
+    hill_note = " + 6x20s hill sprints" if is_hilly else " + 6x100m flat strides"
+    goal_short = goal_course_label.split(" (")[0]
+
+    plan_rows = []
+    for w in range(1, weeks + 1):
+        progress = (w - 1) / max(1, weeks - 1)
+        # Taper fitness slightly back to race sharpness in final week
+        if w == weeks:
+            phase = "Race Week Taper"
+            vol_mult = 0.65
+            fitness_sec = goal_wb_sec
+        elif w >= weeks - 1 and weeks >= 6:
+            phase = "Peak / Sharpening"
+            vol_mult = 0.88
+            fitness_sec = current_wb_sec + (goal_wb_sec - current_wb_sec) * 0.95
+        elif progress < 0.45:
+            phase = "Aerobic Base & Strength"
+            vol_mult = 0.95 + 0.15 * (progress / 0.45)
+            fitness_sec = current_wb_sec + (goal_wb_sec - current_wb_sec) * (progress * 0.85)
+        else:
+            phase = "Race-Specific Threshold"
+            vol_mult = 1.12 - 0.10 * ((progress - 0.45) / 0.55)
+            fitness_sec = current_wb_sec + (goal_wb_sec - current_wb_sec) * progress
+
+        week_miles = max(12, int(round(base_miles * vol_mult)))
+        long_run_mi = max(4, int(round(week_miles * 0.26)))
+
+        # Compute paces for this week's fitness level (3.0 mi Woodbridge baseline = 4.82803 km)
+        pace_3mi = fitness_sec / 3.0
+        easy_mi = f"{seconds_to_time(pace_3mi * 1.26)}–{seconds_to_time(pace_3mi * 1.36)}/mi"
+        tempo_mi = f"{seconds_to_time(pace_3mi * 1.12)}/mi"
+        thresh_mi = f"{seconds_to_time(pace_3mi * 1.07)}/mi"
+        vo2_400 = seconds_to_time((pace_3mi * 0.99) * (400.0 / 1609.344), include_tenths=True)
+        race_400 = seconds_to_time((pace_3mi * 1.01) * (400.0 / 1609.344), include_tenths=True)
+
+        if phase == "Race Week Taper":
+            workout_1 = f"4x800m @ goal effort ({race_400}/lap) w/ 2:00 rest"
+            workout_2 = f"20 min easy shakeout ({easy_mi}) + 4x100m strides"
+            long_desc = f"RACE DAY: {goal_short}"
+        elif phase == "Peak / Sharpening":
+            workout_1 = f"5x1000m @ {vo2_400}/400m w/ 2:30 jog rest"
+            workout_2 = f"2 mi tempo @ {tempo_mi} + 4x200m fast"
+            long_desc = f"{long_run_mi} mi steady ({easy_mi})"
+        elif phase == "Aerobic Base & Strength":
+            reps = 3 if week_miles < 28 else 4
+            workout_1 = f"{reps}x1 Mile @ threshold ({thresh_mi}) w/ 90s rest"
+            workout_2 = f"20–25 min progression tempo @ {tempo_mi}{hill_note}"
+            long_desc = f"{long_run_mi} mi aerobic long run ({easy_mi})"
+        else:
+            reps = 4 if week_miles < 30 else 5
+            workout_1 = f"{reps}x1200m @ {vo2_400}/400m w/ 2:00 rest"
+            workout_2 = f"25 min cruise tempo @ {thresh_mi}{hill_note}"
+            long_desc = f"{long_run_mi} mi hilly long run ({easy_mi})"
+
+        plan_rows.append({
+            "Week": f"Week {w}",
+            "Phase": phase,
+            "Weekly Miles": f"{week_miles} mi ({days_per_week}d)",
+            "Easy Pace": easy_mi,
+            "Key Workout 1": workout_1,
+            "Key Workout 2": workout_2,
+            "Long Run / Race": long_desc
+        })
+
+    return plan_rows
+
 # --- Page Setup & Dark Blue/Black Theme ---
 st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
 
@@ -728,7 +809,7 @@ st.markdown(
     /* Rounded Tabs */
     button[data-baseweb="tab"] {
         border-radius: 14px 14px 0 0 !important;
-        padding: 0.5rem 0.9rem !important;
+        padding: 0.45rem 0.75rem !important;
     }
 
     /* Rounded Primary Calculate & Download Buttons */
@@ -763,11 +844,12 @@ st.markdown(
 
 st.title("🏃 Running Race Equivalency Comparer")
 
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3, tab4, tab5 = st.tabs([
     "🏔️ CA Course Comparer",
+    "📅 Goal Training Plan",
     "🏆 Top 50 Leaderboards",
     "👥 XC Team Scorer",
-    "📏 Distance, Splits & Paces"
+    "📏 Distance & Splits"
 ])
 
 # ==============================================================================
@@ -985,9 +1067,160 @@ with tab1:
         st.dataframe(all_courses_rows, use_container_width=True, hide_index=True, height=440)
 
 # ==============================================================================
-# TAB 2: TOP 50 BOYS & GIRLS LEADERBOARDS AT ALL BIG CA RACES
+# TAB 2: GOAL RACE & CUSTOM TRAINING PLAN GENERATOR
 # ==============================================================================
 with tab2:
+    st.subheader("📅 Goal Race & Custom Training Plan Generator")
+    st.write(
+        "Enter a **race time you recently ran and where that race was**, then enter the **target race/course "
+        "and goal time** you want to hit. We'll build a week-by-week training plan with exact workout paces to get you there."
+    )
+
+    # Combine all 27 California XC courses + standard track/road distances
+    plan_race_options = {}
+    for c_label, c_data in CA_XC_COURSES.items():
+        if c_data is not None:
+            plan_race_options[c_label] = {"dist_mi": c_data["dist_mi"], "factor": c_data["factor"]}
+    for r_name, r_km in RACES.items():
+        if r_km is not None:
+            r_mi = r_km * 0.621371
+            # Convert standard road/track race onto Woodbridge 3.0-mi baseline using Riegel fatigue
+            wb_factor = (r_mi / 3.0) ** FATIGUE_FACTOR
+            plan_race_options[f"Track / Road: {r_name}"] = {"dist_mi": r_mi, "factor": wb_factor}
+
+    all_plan_labels = list(plan_race_options.keys())
+
+    with st.form("goal_plan_form"):
+        gp_col1, gp_col2 = st.columns(2)
+
+        with gp_col1:
+            st.markdown("### 1. Current Race Result")
+            cur_race_choice = st.selectbox(
+                "Where Was Your Recent Race?",
+                all_plan_labels,
+                index=0,  # Woodbridge
+                key="gp_cur_race"
+            )
+            c_t1, c_t2 = st.columns(2)
+            cur_min = c_t1.number_input("Current Minutes", min_value=3, max_value=180, value=16, key="gp_cur_min")
+            cur_sec = c_t2.number_input("Current Seconds", min_value=0, max_value=59, value=45, key="gp_cur_sec")
+
+        with gp_col2:
+            st.markdown("### 2. Target Goal Race")
+            goal_race_choice = st.selectbox(
+                "What Race Are You Targeting?",
+                all_plan_labels,
+                index=2,  # Woodward Park / CIF State
+                key="gp_goal_race"
+            )
+            g_t1, g_t2 = st.columns(2)
+            goal_min = g_t1.number_input("Goal Minutes", min_value=3, max_value=180, value=16, key="gp_goal_min")
+            goal_sec = g_t2.number_input("Goal Seconds", min_value=0, max_value=59, value=30, key="gp_goal_sec")
+
+        st.divider()
+        s_col1, s_col2, s_col3 = st.columns(3)
+        plan_weeks = s_col1.slider("Weeks Until Goal Race", min_value=4, max_value=16, value=8, step=1, key="gp_weeks")
+        days_per_week = s_col2.slider("Running Days / Week", min_value=4, max_value=7, value=6, step=1, key="gp_days")
+        current_mpw = s_col3.number_input("Current Weekly Mileage", min_value=10, max_value=85, value=28, step=2, key="gp_mpw")
+
+        gp_submitted = st.form_submit_button("Generate My Custom Training Plan")
+
+    cur_total_sec = (cur_min * 60) + cur_sec
+    goal_total_sec = (goal_min * 60) + goal_sec
+
+    if cur_total_sec <= 0 or goal_total_sec <= 0:
+        st.warning("Please enter valid times greater than 0 seconds for both your current race and goal race.")
+    else:
+        cur_info = plan_race_options[cur_race_choice]
+        goal_info = plan_race_options[goal_race_choice]
+
+        # Normalize both races onto the Woodbridge 3.0-mile baseline so courses can be compared apples-to-apples
+        cur_wb_sec = cur_total_sec / cur_info["factor"]
+        goal_wb_sec = goal_total_sec / goal_info["factor"]
+
+        # What the runner's current fitness already equates to on the Goal Race course
+        cur_equiv_on_goal_sec = cur_wb_sec * goal_info["factor"]
+        time_to_drop_sec = cur_equiv_on_goal_sec - goal_total_sec
+        pct_improvement = (time_to_drop_sec / cur_equiv_on_goal_sec) * 100.0
+        weekly_drop_sec = time_to_drop_sec / plan_weeks
+
+        cur_short = cur_race_choice.split(" (")[0].replace("Track / Road: ", "")
+        goal_short = goal_race_choice.split(" (")[0].replace("Track / Road: ", "")
+
+        st.subheader(f"🎯 Goal Breakdown: {cur_short} → {goal_short}")
+
+        gm1, gm2, gm3 = st.columns(3)
+        gm1.metric(
+            label=f"Current Fitness on {goal_short}",
+            value=seconds_to_time(cur_equiv_on_goal_sec),
+            delta=f"From {seconds_to_time(cur_total_sec)} at {cur_short}",
+            delta_color="off"
+        )
+        gm2.metric(
+            label=f"Target {goal_short} Goal",
+            value=seconds_to_time(goal_total_sec),
+            delta=f"{seconds_to_time(goal_total_sec / goal_info['dist_mi'])} /mi goal pace",
+            delta_color="normal"
+        )
+        if time_to_drop_sec > 0:
+            gm3.metric(
+                label="Fitness Gap to Close",
+                value=f"-{seconds_to_time(time_to_drop_sec)}",
+                delta=f"{pct_improvement:.1f}% faster (~{weekly_drop_sec:.1f}s / wk)",
+                delta_color="normal"
+            )
+        else:
+            gm3.metric(
+                label="Current Fitness Status",
+                value="Already On Pace!",
+                delta=f"{seconds_to_time(abs(time_to_drop_sec))} ahead of target",
+                delta_color="normal"
+            )
+
+        # Coach feedback banner based on realistic physiological progression
+        if time_to_drop_sec <= 0:
+            st.success(
+                f"✅ Your **{seconds_to_time(cur_total_sec)}** at **{cur_short}** already converts to "
+                f"**{seconds_to_time(cur_equiv_on_goal_sec)}** at **{goal_short}**. This plan sharpens your "
+                f"speed and race-specific pacing to lock in your **{seconds_to_time(goal_total_sec)}** goal."
+            )
+        elif pct_improvement <= plan_weeks * 0.75:
+            st.info(
+                f"💪 **Realistic & Achievable Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** "
+                f"(**{pct_improvement:.1f}%**) over **{plan_weeks} weeks** is right in the sweet spot for "
+                f"progressive aerobic and threshold training."
+            )
+        else:
+            st.warning(
+                f"🔥 **Ambitious Stretch Goal:** Dropping **{seconds_to_time(time_to_drop_sec)}** "
+                f"(**{pct_improvement:.1f}%**) in **{plan_weeks} weeks** requires consistent recovery, sleep, "
+                f"and hitting every threshold and VO2 max session without overtraining."
+            )
+
+        plan_table = generate_goal_training_plan(
+            current_wb_sec=cur_wb_sec,
+            goal_wb_sec=goal_wb_sec,
+            weeks=plan_weeks,
+            days_per_week=days_per_week,
+            base_miles=current_mpw,
+            goal_course_label=goal_race_choice
+        )
+
+        plan_df = pd.DataFrame(plan_table)
+        st.dataframe(plan_df, use_container_width=True, hide_index=True, height=420)
+
+        plan_csv = plan_df.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            label=f"📥 Download {plan_weeks}-Week Training Plan (CSV)",
+            data=plan_csv,
+            file_name=f"goal_training_plan_{goal_short.lower().replace(' ', '_')}.csv",
+            mime="text/csv"
+        )
+
+# ==============================================================================
+# TAB 3: TOP 50 BOYS & GIRLS LEADERBOARDS AT ALL BIG CA RACES
+# ==============================================================================
+with tab3:
     st.subheader("🏆 Top 50 Boys & Girls Leaderboards — Major CA Meets")
     st.write(
         "Choose a major California invitational or championship meet, select **Boys** or **Girls**, "
@@ -1076,9 +1309,9 @@ with tab2:
     st.dataframe(final_lb_table, use_container_width=True, hide_index=True, height=520)
 
 # ==============================================================================
-# TAB 3: CROSS-COUNTRY TEAM SCORE SIMULATOR (AUTO-POPULATE CA SCHOOLS)
+# TAB 4: CROSS-COUNTRY TEAM SCORE SIMULATOR (AUTO-POPULATE CA SCHOOLS)
 # ==============================================================================
-with tab3:
+with tab4:
     st.subheader("👥 Cross-Country Team Score Simulator")
     st.write(
         "Pick any **California High School** from the searchable dropdowns (or choose **Custom Team**) "
@@ -1089,7 +1322,6 @@ with tab3:
     valid_courses = [k for k in CA_XC_COURSES.keys() if CA_XC_COURSES[k] is not None]
     school_names = sorted([s for s in CA_SCHOOL_ROSTERS.keys() if s != "Custom Team (Manual Entry)"]) + ["Custom Team (Manual Entry)"]
 
-    # Controls outside form so selecting a school immediately updates the 7 runner boxes
     top_c1, top_c2 = st.columns([2, 1])
     target_course_label = top_c1.selectbox(
         "Target Championship Course (Where the Race Takes Place)",
@@ -1164,7 +1396,6 @@ with tab3:
     factor_src_a = CA_XC_COURSES[team_a_source]["factor"]
     factor_src_b = CA_XC_COURSES[team_b_source]["factor"]
 
-    # Prevent identical label collisions if same school is selected on both sides
     display_name_a = team_a_name if team_a_name != team_b_name else f"{team_a_name} (A)"
     display_name_b = team_b_name if team_a_name != team_b_name else f"{team_b_name} (B)"
 
@@ -1265,9 +1496,9 @@ with tab3:
         st.dataframe(results_table, use_container_width=True, hide_index=True)
 
 # ==============================================================================
-# TAB 4: STANDARD DISTANCE, SPLITS, TRAINING PACES, WEATHER & WRISTBAND EXPORT
+# TAB 5: STANDARD DISTANCE, SPLITS, TRAINING PACES, WEATHER & WRISTBAND EXPORT
 # ==============================================================================
-with tab4:
+with tab5:
     st.write("Enter a race or distance you finished, set your split and weather preferences, and click **Calculate**.")
 
     with st.form("distance_split_form"):
@@ -1448,7 +1679,6 @@ with tab4:
                 splits_df = pd.DataFrame(splits_table)
                 st.dataframe(splits_df, use_container_width=True, hide_index=True)
 
-                # Downloadable Race-Day Split Wristband CSV
                 csv_bytes = splits_df.to_csv(index=False).encode("utf-8")
                 safe_race_filename = race2_label.lower().replace(" ", "_")
                 st.download_button(
