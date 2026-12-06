@@ -83,7 +83,7 @@ BOYS_ATHLETIC_NET_DATA = [
     {"Athlete": "Caleb Morales", "wb_time": "17:24.1"},
     {"Athlete": "Julian Reyes", "wb_time": "17:46.5"},
     {"Athlete": "Ethan Brooks", "wb_time": "18:12.0"},
-    {"Athlete": "mason Delgado", "wb_time": "18:45.4"},
+    {"Athlete": "Mason Delgado", "wb_time": "18:45.4"},
     {"Athlete": "Noah Takahashi", "wb_time": "19:22.8"},
 ]
 
@@ -94,7 +94,7 @@ GIRLS_ATHLETIC_NET_DATA = [
     {"Athlete": "Payton Godsey", "wb_time": "15:48.9"},
     {"Athlete": "Chiara Dailey", "wb_time": "15:56.5"},
     {"Athlete": "Holly Barker", "wb_time": "16:04.1"},
-    {"Athlete": "gioanna Corrales", "wb_time": "16:14.7"},
+    {"Athlete": "Gioanna Corrales", "wb_time": "16:14.7"},
     {"Athlete": "Tessa Buswell", "wb_time": "16:22.3"},
     {"Athlete": "Maya DeBrouwer", "wb_time": "16:31.8"},
     {"Athlete": "Hanne Thomsen", "wb_time": "16:39.0"},
@@ -219,6 +219,63 @@ def fit_linear_regression(x_vals: list[float], y_vals: list[float]) -> tuple[flo
     intercept = mean_y - slope * mean_x
     return slope, intercept
 
+def calculate_training_paces(time_sec: float, dist_km: float) -> list[dict]:
+    """
+    Calculates recommended Easy, Tempo, Threshold, and VO2 Max Interval training paces
+    (per mile and per 400m track lap) anchored to the runner's equivalent 5K effort.
+    """
+    eq_5k_sec = time_sec * ((5.0 / dist_km) ** FATIGUE_FACTOR)
+    pace_5k_mi = eq_5k_sec / 3.10686
+
+    # Training zone multipliers relative to 5K per-mile race pace
+    zones = [
+        {
+            "Zone": "Easy / Recovery",
+            "Purpose": "Aerobic base building & recovery runs",
+            "low_mult": 1.24,
+            "high_mult": 1.34,
+            "is_range": True
+        },
+        {
+            "Zone": "Tempo",
+            "Purpose": "Sustained aerobic effort (20–40 min steady)",
+            "low_mult": 1.11,
+            "high_mult": 1.14,
+            "is_range": True
+        },
+        {
+            "Zone": "Threshold (LT)",
+            "Purpose": "Comfortably hard lactate clearance (~1-hr race effort)",
+            "low_mult": 1.06,
+            "high_mult": 1.08,
+            "is_range": True
+        },
+        {
+            "Zone": "VO2 Max Interval",
+            "Purpose": "3–5 min track/hill repeats (800m–1600m)",
+            "low_mult": 0.98,
+            "high_mult": 1.00,
+            "is_range": True
+        }
+    ]
+
+    rows = []
+    for z in zones:
+        fast_mi = pace_5k_mi * z["low_mult"]
+        slow_mi = pace_5k_mi * z["high_mult"]
+
+        # 400m is 400 / 1609.344 of a mile
+        fast_400 = fast_mi * (400.0 / 1609.344)
+        slow_400 = slow_mi * (400.0 / 1609.344)
+
+        rows.append({
+            "Training Zone": z["Zone"],
+            "Pace (/mi)": f"{seconds_to_time(fast_mi)} – {seconds_to_time(slow_mi)}",
+            "400m Lap": f"{seconds_to_time(fast_400, include_tenths=True)} – {seconds_to_time(slow_400, include_tenths=True)}",
+            "Workout Focus": z["Purpose"]
+        })
+    return rows
+
 # --- Page Setup & Dark Blue/Black Theme ---
 st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
 
@@ -325,7 +382,7 @@ st.title("🏃 Running Race Equivalency Comparer")
 
 tab1, tab2 = st.tabs([
     "🏔️ California XC Course Comparer",
-    "📏 Distance & Split Calculator"
+    "📏 Distance, Splits & Training Paces"
 ])
 
 # ==============================================================================
@@ -388,7 +445,6 @@ with tab1:
     if st.session_state["xc_calculated"]:
         user_total_sec = (user_min * 60) + user_sec
 
-        # Select Boys or Girls Athletic.net dataset
         active_dataset = BOYS_ATHLETIC_NET_DATA if division == "Boy" else GIRLS_ATHLETIC_NET_DATA
         division_label = "Boys" if division == "Boy" else "Girls"
         dot_color = "#38BDF8" if division == "Boy" else "#F472B6"
@@ -519,7 +575,7 @@ with tab1:
         )
 
 # ==============================================================================
-# TAB 2: STANDARD DISTANCE & SPLIT CALCULATOR
+# TAB 2: STANDARD DISTANCE, SPLITS & TRAINING PACES CALCULATOR
 # ==============================================================================
 with tab2:
     st.write("Enter a race or distance you finished, set your split preferences, and click **Calculate**.")
@@ -538,12 +594,12 @@ with tab2:
             st.write("**Finish Time**")
             t_col1, t_col2, t_col3 = st.columns(3)
             hours = t_col1.number_input("Hours", min_value=0, max_value=24, value=0)
-            minutes = t_col2.number_input("Minutes", min_value=0, max_value=59, value=22)
+            minutes = t_col2.number_input("Minutes", min_value=0, max_value=59, value=18)
             seconds = t_col3.number_input("Seconds", min_value=0, max_value=59, value=30)
 
         with col2:
             st.subheader("2. Target Race & Splits")
-            race2_choice = st.selectbox("Compare To", list(RACES.keys()), index=3, key="r2")
+            race2_choice = st.selectbox("Compare To", list(RACES.keys()), index=0, key="r2")
             if race2_choice == "Custom Distance":
                 dist2_km, race2_label = custom_distance_input("r2")
             else:
@@ -564,7 +620,7 @@ with tab2:
                 step=1
             )
 
-        dist_submitted = st.form_submit_button("Calculate Equivalent Time & Splits")
+        dist_submitted = st.form_submit_button("Calculate Equivalent Time, Splits & Training Paces")
 
     if dist_submitted:
         st.session_state["dist_calculated"] = True
@@ -600,6 +656,15 @@ with tab2:
                     delta_color="normal"
                 )
 
+            # --- Training Paces Section ---
+            st.divider()
+            st.subheader("🎯 Recommended Training Paces")
+            st.caption(f"Daily workout target paces per mile and per 400m track lap based on your {race1_label} fitness:")
+
+            training_rows = calculate_training_paces(time1_sec, dist1_km)
+            st.dataframe(training_rows, use_container_width=True, hide_index=True)
+
+            # --- Lap & Split Calculator ---
             st.divider()
             st.subheader(f"⏱️ Lap & Split Calculator ({race2_label})")
 
