@@ -1,6 +1,7 @@
 import streamlit as st
 import math
 import pandas as pd
+import altair as alt
 
 # Standard race distances in kilometers
 RACES = {
@@ -20,7 +21,7 @@ SPLIT_INTERVALS = {
 
 FATIGUE_FACTOR = 1.06
 
-# Built-in baseline sample of matched runners who ran both Woodbridge & Mt. SAC
+# Built-in dataset of matched runners who ran both Woodbridge & Mt. SAC
 BUILTIN_ATHLETIC_NET_DATA = [
     {"Athlete": "Owen Powell", "Woodbridge": "13:30.3", "Mt. SAC": "14:12.0"},
     {"Athlete": "Abdinasir Hassan", "Woodbridge": "13:35.5", "Mt. SAC": "14:18.0"},
@@ -148,7 +149,7 @@ with tab1:
     st.subheader("Course-to-Course Time Converter")
     st.write(
         "Enter your time from one course to predict what you would run on another course based on "
-        "**every runner who raced both**."
+        "runners from Athletic.net who raced both."
     )
 
     c_col1, c_col2 = st.columns(2)
@@ -157,7 +158,7 @@ with tab1:
 
     st.divider()
 
-    # Step 1: User enters their time and picks direction
+    # User enters their time and picks direction
     in_col1, in_col2 = st.columns(2)
     direction = in_col1.selectbox(
         "Which race did you run?",
@@ -173,111 +174,120 @@ with tab1:
 
     st.divider()
 
-    # Step 2: Optional Athletic.net CSV Uploader (matches every runner automatically)
-    with st.expander("📂 Upload Full Meet Results from Athletic.net (CSV)", expanded=False):
-        st.write(
-            "Upload two exported CSV result sheets from Athletic.net (one for each meet) containing "
-            "`Athlete` and `Time` columns. The app will automatically match **every runner** who ran both meets."
-        )
-        u_col1, u_col2 = st.columns(2)
-        file_a = u_col1.file_uploader(f"Upload {course_a_name} Results (.csv)", type=["csv"], key="csv_a")
-        file_b = u_col2.file_uploader(f"Upload {course_b_name} Results (.csv)", type=["csv"], key="csv_b")
+    # Load matched runner data
+    matched_rows = [
+        {
+            "Athlete": row["Athlete"],
+            "sec_a": time_to_seconds(row["Woodbridge"]),
+            "sec_b": time_to_seconds(row["Mt. SAC"]),
+            "time_a_str": row["Woodbridge"],
+            "time_b_str": row["Mt. SAC"]
+        }
+        for row in BUILTIN_ATHLETIC_NET_DATA
+    ]
+    pairs_df = pd.DataFrame(matched_rows)
 
-    matched_rows = []
+    # Fit linear regression across all matched runners
+    slope, intercept = fit_linear_regression(
+        pairs_df["sec_a"].tolist(),
+        pairs_df["sec_b"].tolist()
+    )
 
-    if file_a is not None and file_b is not None:
-        df_a = pd.read_csv(file_a)
-        df_b = pd.read_csv(file_b)
-
-        # Normalize column names
-        df_a.columns = [c.strip() for c in df_a.columns]
-        df_b.columns = [c.strip() for c in df_b.columns]
-
-        if "Athlete" in df_a.columns and "Time" in df_a.columns and "Athlete" in df_b.columns and "Time" in df_b.columns:
-            df_a["clean_name"] = df_a["Athlete"].astype(str).str.strip().str.lower()
-            df_b["clean_name"] = df_b["Athlete"].astype(str).str.strip().str.lower()
-
-            # Keep each athlete's fastest time per meet
-            df_a["sec_a"] = df_a["Time"].apply(time_to_seconds)
-            df_b["sec_b"] = df_b["Time"].apply(time_to_seconds)
-            df_a = df_a[df_a["sec_a"] > 0].sort_values("sec_a").drop_duplicates("clean_name")
-            df_b = df_b[df_b["sec_b"] > 0].sort_values("sec_b").drop_duplicates("clean_name")
-
-            merged = pd.merge(df_a, df_b, on="clean_name", suffixes=("_a", "_b"))
-            for _, r in merged.iterrows():
-                matched_rows.append({
-                    "Athlete": r["Athlete_a"],
-                    "sec_a": r["sec_a"],
-                    "sec_b": r["sec_b"]
-                })
-        else:
-            st.error("Both CSV files must include 'Athlete' and 'Time' columns.")
+    if direction.startswith(f"Ran {course_a_name}"):
+        predicted_xc_sec = (slope * user_total_sec) + intercept
+        source_course, target_course = course_a_name, course_b_name
+        user_x_sec, user_y_sec = user_total_sec, predicted_xc_sec
     else:
-        # Use built-in Athletic.net dataset
-        for row in BUILTIN_ATHLETIC_NET_DATA:
-            matched_rows.append({
-                "Athlete": row["Athlete"],
-                "sec_a": time_to_seconds(row["Woodbridge"]),
-                "sec_b": time_to_seconds(row["Mt. SAC"])
-            })
+        predicted_xc_sec = (user_total_sec - intercept) / slope if slope != 0 else user_total_sec
+        source_course, target_course = course_b_name, course_a_name
+        user_x_sec, user_y_sec = predicted_xc_sec, user_total_sec
 
-    if len(matched_rows) < 2:
-        st.warning("Not enough matched runners found across both files. Make sure both CSVs contain matching athlete names.")
-    else:
-        pairs_df = pd.DataFrame(matched_rows)
+    diff_from_user = predicted_xc_sec - user_total_sec
+    diff_sign = "+" if diff_from_user >= 0 else "-"
+    avg_ratio = (pairs_df["sec_b"] / pairs_df["sec_a"]).mean()
 
-        # Fit linear regression across ALL matched runners
-        slope, intercept = fit_linear_regression(
-            pairs_df["sec_a"].tolist(),
-            pairs_df["sec_b"].tolist()
-        )
+    st.subheader(f"📊 Prediction Based on {len(pairs_df)} Matched Runners")
 
-        if direction.startswith(f"Ran {course_a_name}"):
-            predicted_xc_sec = (slope * user_total_sec) + intercept
-            source_course, target_course = course_a_name, course_b_name
-        else:
-            predicted_xc_sec = (user_total_sec - intercept) / slope if slope != 0 else user_total_sec
-            source_course, target_course = course_b_name, course_a_name
+    res1, res2, res3 = st.columns(3)
+    res1.metric(
+        label=f"Your {source_course} Time",
+        value=seconds_to_time(user_total_sec)
+    )
+    res2.metric(
+        label=f"Equivalent {target_course} Time",
+        value=seconds_to_time(predicted_xc_sec),
+        delta=f"{diff_sign}{seconds_to_time(abs(diff_from_user))} difference",
+        delta_color="inverse"
+    )
+    res3.metric(
+        label="Course Conversion Ratio",
+        value=f"{avg_ratio:.3f}x",
+        delta=f"{len(pairs_df)} runners compared",
+        delta_color="off"
+    )
 
-        diff_from_user = predicted_xc_sec - user_total_sec
-        diff_sign = "+" if diff_from_user >= 0 else "-"
-        avg_ratio = (pairs_df["sec_b"] / pairs_df["sec_a"]).mean()
+    # --- Scatter Plot + Line of Best Fit + User Prediction Point ---
+    st.write(f"**📈 {course_a_name} vs. {course_b_name} with Line of Best Fit**")
 
-        st.subheader(f"📊 Prediction Based on All {len(pairs_df)} Matched Runners")
+    x_col = f"{course_a_name} (min)"
+    y_col = f"{course_b_name} (min)"
 
-        res1, res2, res3 = st.columns(3)
-        res1.metric(
-            label=f"Your {source_course} Time",
-            value=seconds_to_time(user_total_sec)
-        )
-        res2.metric(
-            label=f"Equivalent {target_course} Time",
-            value=seconds_to_time(predicted_xc_sec),
-            delta=f"{diff_sign}{seconds_to_time(abs(diff_from_user))} difference",
-            delta_color="inverse"
-        )
-        res3.metric(
-            label="Matched Sample Size",
-            value=f"{len(pairs_df)} Runners",
-            delta=f"Avg ratio: {avg_ratio:.3f}x",
-            delta_color="off"
-        )
+    plot_df = pd.DataFrame({
+        "Athlete": pairs_df["Athlete"],
+        x_col: (pairs_df["sec_a"] / 60.0).round(2),
+        y_col: (pairs_df["sec_b"] / 60.0).round(2),
+        f"{course_a_name} Time": pairs_df["time_a_str"],
+        f"{course_b_name} Time": pairs_df["time_b_str"]
+    })
 
-        # Full-field scatter plot for every runner who ran both
-        st.write(f"**📈 Every Matched Runner: {course_a_name} vs. {course_b_name} (Minutes)**")
-        plot_df = pd.DataFrame({
-            f"{course_a_name} (min)": (pairs_df["sec_a"] / 60.0).round(2),
-            f"{course_b_name} (min)": (pairs_df["sec_b"] / 60.0).round(2),
-        })
-        st.scatter_chart(
-            plot_df,
-            x=f"{course_a_name} (min)",
-            y=f"{course_b_name} (min)",
-            color="#FF4B4B"
-        )
-        st.caption(
-            f"Each dot represents a runner from Athletic.net who completed both {course_a_name} and {course_b_name}."
-        )
+    # Calculate endpoints for the line of best fit across the full range (including user's point)
+    min_x_sec = min(pairs_df["sec_a"].min(), user_x_sec)
+    max_x_sec = max(pairs_df["sec_a"].max(), user_x_sec)
+    line_df = pd.DataFrame({
+        x_col: [round(min_x_sec / 60.0, 2), round(max_x_sec / 60.0, 2)],
+        y_col: [round((slope * min_x_sec + intercept) / 60.0, 2), round((slope * max_x_sec + intercept) / 60.0, 2)]
+    })
+
+    user_point_df = pd.DataFrame({
+        "Label": ["Your Prediction"],
+        x_col: [round(user_x_sec / 60.0, 2)],
+        y_col: [round(user_y_sec / 60.0, 2)],
+        f"{course_a_name} Time": [seconds_to_time(user_x_sec)],
+        f"{course_b_name} Time": [seconds_to_time(user_y_sec)]
+    })
+
+    # Layer 1: Matched runner dots
+    scatter = alt.Chart(plot_df).mark_circle(size=70, opacity=0.75, color="#4A90E2").encode(
+        x=alt.X(x_col, scale=alt.Scale(zero=False)),
+        y=alt.Y(y_col, scale=alt.Scale(zero=False)),
+        tooltip=["Athlete", f"{course_a_name} Time", f"{course_b_name} Time"]
+    )
+
+    # Layer 2: Line of best fit
+    best_fit_line = alt.Chart(line_df).mark_line(color="#FF4B4B", strokeWidth=3).encode(
+        x=x_col,
+        y=y_col
+    )
+
+    # Layer 3: User's predicted point highlighted on the line
+    user_marker = alt.Chart(user_point_df).mark_point(
+        shape="diamond",
+        size=220,
+        filled=True,
+        color="#00CC66",
+        stroke="white",
+        strokeWidth=1.5
+    ).encode(
+        x=x_col,
+        y=y_col,
+        tooltip=["Label", f"{course_a_name} Time", f"{course_b_name} Time"]
+    )
+
+    combined_chart = (scatter + best_fit_line + user_marker).properties(height=380).interactive()
+    st.altair_chart(combined_chart, use_container_width=True)
+    st.caption(
+        f"🔵 Blue dots = matched Athletic.net runners  |  🔴 Red line = line of best fit  |  🟢 Green diamond = your predicted result"
+    )
 
 # ==============================================================================
 # TAB 2: STANDARD DISTANCE & SPLIT CALCULATOR
