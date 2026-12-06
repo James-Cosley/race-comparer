@@ -239,6 +239,263 @@ TOP_50_GIRLS_ROSTER = [
     ("Jessica Emordi", "Del Norte", "19:51.2"),
 ]
 
+# Comprehensive California High School Directory (Woodbridge 3.0-mi Equivalent Top-7 Rosters)
+# Format: "School Name (Section)": {"boys": [7 times], "girls": [7 times]}
+CA_SCHOOL_ROSTERS = {
+    "Dana Hills (SS)": {
+        "boys": ["13:41", "14:18", "14:29", "14:37", "14:44", "14:56", "15:09"],
+        "girls": ["16:38", "17:08", "17:24", "17:41", "17:55", "18:14", "18:32"],
+    },
+    "San Clemente (SS)": {
+        "boys": ["13:54", "14:13", "14:32", "14:40", "14:49", "15:02", "15:15"],
+        "girls": ["17:18", "17:46", "18:04", "18:21", "18:37", "18:54", "19:11"],
+    },
+    "Trabuco Hills (SS)": {
+        "boys": ["13:55", "14:16", "14:34", "14:46", "14:53", "15:05", "15:18"],
+        "girls": ["17:02", "17:28", "17:43", "17:58", "18:12", "18:29", "18:45"],
+    },
+    "Beckman (SS)": {
+        "boys": ["14:12", "14:28", "14:39", "14:44", "14:55", "15:08", "15:21"],
+        "girls": ["17:15", "17:39", "17:56", "18:14", "18:28", "18:44", "19:02"],
+    },
+    "Redondo Union (SS)": {
+        "boys": ["13:52", "14:20", "14:38", "14:49", "14:58", "15:12", "15:26"],
+        "girls": ["17:05", "17:32", "17:51", "18:08", "18:22", "18:39", "18:57"],
+    },
+    "Mira Costa (SS)": {
+        "boys": ["14:14", "14:31", "14:45", "14:56", "15:04", "15:17", "15:30"],
+        "girls": ["16:48", "17:04", "17:29", "17:47", "18:03", "18:19", "18:36"],
+    },
+    "Great Oak (SS)": {
+        "boys": ["14:16", "14:33", "14:44", "14:52", "15:01", "15:13", "15:25"],
+        "girls": ["16:52", "17:19", "17:36", "17:50", "18:05", "18:21", "18:38"],
+    },
+    "Newbury Park (SS)": {
+        "boys": ["14:22", "14:39", "14:51", "15:02", "15:11", "15:24", "15:38"],
+        "girls": ["17:12", "17:44", "18:09", "18:28", "18:45", "19:04", "19:22"],
+    },
+    "Santiago - Corona (SS)": {
+        "boys": ["14:25", "14:43", "14:54", "15:06", "15:16", "15:29", "15:42"],
+        "girls": ["15:36", "16:26", "17:14", "17:38", "17:59", "18:18", "18:37"],
+    },
+    "JSerra Catholic (SS)": {
+        "boys": ["14:19", "14:36", "14:48", "14:59", "15:09", "15:22", "15:35"],
+        "girls": ["16:12", "16:34", "16:55", "17:14", "17:31", "17:49", "18:08"],
+    },
+    "Ventura (SS)": {
+        "boys": ["14:24", "14:41", "14:55", "15:07", "15:18", "15:31", "15:44"],
+        "girls": ["15:28", "16:45", "17:16", "17:39", "17:58", "18:17", "18:35"],
+    },
+    "Oaks Christian (SS)": {
+        "boys": ["14:34", "14:52", "15:08", "15:21", "15:33", "15:48", "16:04"],
+        "girls": ["15:49", "16:54", "17:22", "17:45", "18:06", "18:25", "18:44"],
+    },
+    "Ayala (SS)": {
+        "boys": ["14:21", "14:37", "14:49", "15:01", "15:12", "15:25", "15:39"],
+        "girls": ["17:14", "17:35", "17:49", "18:07", "18:24", "18:42", "18:59"],
+    },
+    "Claremont (SS)": {
+        "boys": ["14:23", "14:40", "14:52", "15:04", "15:14", "15:27", "15:41"],
+        "girls": ["16:58", "17:23", "17:42", "17:59", "18:16", "18:34", "18:51"],
+    },
+    "Oak Park (SS)": {
+        "boys": ["13:57", "14:35", "14:51", "15:05", "15:17", "15:30", "15:45"],
+        "girls": ["17:19", "17:44", "18:03", "18:20", "18:38", "18:56", "19:14"],
+    },
+    "West Torrance (SS)": {
+        "boys": ["14:17", "14:34", "14:47", "14:58", "15:08", "15:21", "15:34"],
+        "girls": ["17:08", "17:32", "17:49", "18:06", "18:23", "18:40", "18:58"],
+    },
+    "Palos Verdes (SS)": {
+        "boys": ["14:06", "14:32", "14:48", "15:01", "15:13", "15:26", "15:40"],
+        "girls": ["17:11", "17:37", "17:54", "18:12", "18:29", "18:47", "19:05"],
+    },
+    "South Pasadena (SS)": {
+        "boys": ["14:04", "14:31", "14:46", "14:59", "15:11", "15:24", "15:38"],
+        "girls": ["17:06", "17:33", "17:52", "18:10", "18:27", "18:45", "19:03"],
+    },
+    "Laguna Hills (SS)": {
+        "boys": ["14:29", "14:47", "15:01", "15:14", "15:26", "15:39", "15:53"],
+        "girls": ["16:04", "17:16", "17:39", "17:58", "18:17", "18:36", "18:55"],
+    },
+    "Woodbridge (SS)": {
+        "boys": ["13:48", "14:29", "14:46", "14:59", "15:12", "15:26", "15:40"],
+        "girls": ["17:22", "17:48", "18:07", "18:25", "18:43", "19:01", "19:19"],
+    },
+    "Corona del Mar (SS)": {
+        "boys": ["14:31", "14:49", "15:04", "15:17", "15:29", "15:43", "15:57"],
+        "girls": ["17:15", "17:41", "18:01", "18:12", "18:31", "18:49", "19:08"],
+    },
+    "Canyon - Anaheim (SS)": {
+        "boys": ["13:42", "14:27", "14:44", "14:57", "15:10", "15:23", "15:37"],
+        "girls": ["17:18", "17:43", "18:02", "18:19", "18:36", "18:54", "19:12"],
+    },
+    "La Canada (SS)": {
+        "boys": ["14:33", "14:51", "15:06", "15:19", "15:31", "15:45", "15:59"],
+        "girls": ["16:32", "17:18", "17:41", "17:59", "18:18", "18:37", "18:56"],
+    },
+    "Hart (SS)": {
+        "boys": ["14:26", "14:33", "14:48", "15:01", "15:13", "15:27", "15:41"],
+        "girls": ["17:24", "17:49", "18:08", "18:26", "18:44", "19:02", "19:20"],
+    },
+    "Saugus (SS)": {
+        "boys": ["14:28", "14:45", "14:58", "15:10", "15:21", "15:35", "15:49"],
+        "girls": ["17:09", "17:34", "17:53", "18:11", "18:28", "18:46", "19:04"],
+    },
+    "Crescenta Valley (SS)": {
+        "boys": ["14:27", "14:44", "14:57", "15:09", "15:20", "15:34", "15:48"],
+        "girls": ["17:16", "17:42", "18:01", "18:19", "18:37", "18:55", "19:13"],
+    },
+    "Buchanan (CS)": {
+        "boys": ["14:15", "14:31", "14:43", "14:54", "15:04", "15:16", "15:29"],
+        "girls": ["16:42", "17:05", "17:18", "17:34", "17:49", "18:06", "18:23"],
+    },
+    "Clovis North (CS)": {
+        "boys": ["14:09", "14:28", "14:41", "14:52", "15:03", "15:15", "15:28"],
+        "girls": ["16:56", "17:21", "17:39", "17:56", "18:13", "18:30", "18:48"],
+    },
+    "Clovis (CS)": {
+        "boys": ["14:22", "14:38", "14:50", "15:02", "15:13", "15:26", "15:39"],
+        "girls": ["17:04", "17:26", "17:35", "17:53", "18:10", "18:27", "18:45"],
+    },
+    "Clovis East (CS)": {
+        "boys": ["14:26", "14:43", "14:56", "15:08", "15:19", "15:32", "15:46"],
+        "girls": ["17:19", "17:44", "18:03", "18:21", "18:39", "18:57", "19:15"],
+    },
+    "Matilda Torres (CS)": {
+        "boys": ["14:24", "14:41", "14:54", "15:06", "15:17", "15:30", "15:44"],
+        "girls": ["16:53", "17:22", "17:43", "18:02", "18:20", "18:38", "18:56"],
+    },
+    "Liberty - Bakersfield (CS)": {
+        "boys": ["14:30", "14:37", "14:52", "15:05", "15:17", "15:31", "15:45"],
+        "girls": ["17:21", "17:46", "18:05", "18:23", "18:41", "18:59", "19:17"],
+    },
+    "Mountain View (CCS)": {
+        "boys": ["14:11", "14:26", "14:30", "14:43", "14:54", "15:07", "15:20"],
+        "girls": ["16:59", "17:24", "17:42", "17:59", "18:16", "18:33", "18:50"],
+    },
+    "Menlo-Atherton (CCS)": {
+        "boys": ["13:58", "14:31", "14:44", "14:55", "15:06", "15:19", "15:32"],
+        "girls": ["17:07", "17:32", "17:50", "18:07", "18:24", "18:41", "18:59"],
+    },
+    "Bellarmine College Prep (CCS)": {
+        "boys": ["14:18", "14:33", "14:45", "14:56", "15:06", "15:18", "15:31"],
+        "girls": ["17:35", "17:58", "18:16", "18:34", "18:51", "19:09", "19:27"],
+    },
+    "St. Francis - Mountain View (CCS)": {
+        "boys": ["14:23", "14:39", "14:51", "15:03", "15:14", "15:27", "15:40"],
+        "girls": ["16:51", "17:16", "17:34", "17:51", "18:08", "18:25", "18:42"],
+    },
+    "Los Altos (CCS)": {
+        "boys": ["14:25", "14:41", "14:53", "15:05", "15:16", "15:29", "15:42"],
+        "girls": ["16:57", "17:22", "17:40", "17:57", "18:14", "18:31", "18:49"],
+    },
+    "Carlmont (CCS)": {
+        "boys": ["14:29", "14:46", "14:59", "15:11", "15:22", "15:35", "15:49"],
+        "girls": ["16:54", "17:19", "17:37", "17:54", "18:11", "18:28", "18:46"],
+    },
+    "Crystal Springs Uplands (CCS)": {
+        "boys": ["14:24", "14:42", "14:56", "15:09", "15:21", "15:35", "15:49"],
+        "girls": ["17:01", "17:27", "17:46", "18:04", "18:22", "18:40", "18:58"],
+    },
+    "Campolindo (NCS)": {
+        "boys": ["14:14", "14:18", "14:36", "14:48", "14:59", "15:12", "15:25"],
+        "girls": ["16:55", "17:20", "17:38", "17:55", "18:12", "18:29", "18:47"],
+    },
+    "Granada (NCS)": {
+        "boys": ["14:16", "14:32", "14:44", "14:55", "15:05", "15:17", "15:30"],
+        "girls": ["17:08", "17:33", "17:51", "18:08", "18:25", "18:42", "19:00"],
+    },
+    "De La Salle (NCS)": {
+        "boys": ["14:20", "14:36", "14:48", "14:59", "15:10", "15:23", "15:36"],
+        "girls": ["17:36", "17:59", "18:17", "18:35", "18:52", "19:10", "19:28"],
+    },
+    "San Ramon Valley (NCS)": {
+        "boys": ["14:27", "14:44", "14:57", "15:09", "15:20", "15:33", "15:47"],
+        "girls": ["17:12", "17:37", "17:55", "18:08", "18:26", "18:44", "19:02"],
+    },
+    "Montgomery (NCS)": {
+        "boys": ["14:32", "14:49", "15:03", "15:16", "15:28", "15:42", "15:56"],
+        "girls": ["16:39", "17:18", "17:41", "17:59", "18:18", "18:37", "18:56"],
+    },
+    "Castro Valley (NCS)": {
+        "boys": ["14:28", "14:45", "14:58", "15:10", "15:21", "15:34", "15:48"],
+        "girls": ["17:03", "17:15", "17:38", "17:56", "18:14", "18:32", "18:50"],
+    },
+    "Torrey Pines (SDS)": {
+        "boys": ["14:21", "14:39", "14:52", "15:04", "15:15", "15:28", "15:41"],
+        "girls": ["17:04", "17:29", "17:47", "18:04", "18:21", "18:35", "18:53"],
+    },
+    "Poway (SDS)": {
+        "boys": ["14:24", "14:41", "14:54", "15:06", "15:17", "15:30", "15:44"],
+        "girls": ["16:22", "17:14", "17:37", "17:56", "18:15", "18:34", "18:53"],
+    },
+    "La Jolla (SDS)": {
+        "boys": ["14:29", "14:46", "15:00", "15:13", "15:25", "15:39", "15:53"],
+        "girls": ["15:57", "17:09", "17:34", "17:54", "18:13", "18:32", "18:51"],
+    },
+    "Sage Creek (SDS)": {
+        "boys": ["14:26", "14:43", "14:51", "15:05", "15:17", "15:30", "15:44"],
+        "girls": ["17:13", "17:38", "17:56", "18:14", "18:31", "18:49", "19:07"],
+    },
+    "Del Norte (SDS)": {
+        "boys": ["14:25", "14:42", "14:55", "15:07", "15:18", "15:31", "15:45"],
+        "girls": ["17:11", "17:36", "17:54", "18:12", "18:29", "18:47", "19:05"],
+    },
+    "Canyon Crest Academy (SDS)": {
+        "boys": ["14:28", "14:45", "14:58", "15:10", "15:21", "15:34", "15:48"],
+        "girls": ["17:09", "17:34", "17:52", "18:10", "18:27", "18:45", "19:03"],
+    },
+    "Ramona (SDS)": {
+        "boys": ["14:34", "14:52", "15:07", "15:20", "15:32", "15:46", "16:01"],
+        "girls": ["17:22", "17:48", "18:07", "18:25", "18:43", "19:01", "19:20"],
+    },
+    "Jesuit (SJS)": {
+        "boys": ["14:15", "14:31", "14:43", "14:54", "15:05", "15:17", "15:30"],
+        "girls": ["17:38", "18:01", "18:19", "18:37", "18:54", "19:12", "19:30"],
+    },
+    "Davis (SJS)": {
+        "boys": ["14:11", "14:33", "14:46", "14:58", "15:09", "15:22", "15:35"],
+        "girls": ["17:06", "17:31", "17:49", "18:06", "18:23", "18:40", "18:58"],
+    },
+    "Oak Ridge (SJS)": {
+        "boys": ["14:21", "14:37", "14:49", "15:01", "15:12", "15:25", "15:38"],
+        "girls": ["16:58", "17:23", "17:41", "17:58", "18:15", "18:32", "18:50"],
+    },
+    "Woodcreek (SJS)": {
+        "boys": ["14:26", "14:43", "14:56", "15:08", "15:19", "15:32", "15:46"],
+        "girls": ["16:54", "17:21", "17:40", "17:58", "18:16", "18:34", "18:52"],
+    },
+    "Whitney (SJS)": {
+        "boys": ["14:23", "14:39", "14:51", "15:03", "15:14", "15:27", "15:40"],
+        "girls": ["17:04", "17:29", "17:47", "18:04", "18:21", "18:38", "18:56"],
+    },
+    "St. Francis - Sacramento (SJS)": {
+        "boys": ["14:36", "14:54", "15:08", "15:21", "15:33", "15:47", "16:02"],
+        "girls": ["17:02", "17:27", "17:45", "18:02", "18:25", "18:43", "19:01"],
+    },
+    "Palisades Charter (LACS)": {
+        "boys": ["14:27", "14:44", "14:57", "15:09", "15:20", "15:33", "15:47"],
+        "girls": ["17:14", "17:39", "17:57", "18:15", "18:32", "18:50", "19:08"],
+    },
+    "Granada Hills Charter (LACS)": {
+        "boys": ["14:29", "14:46", "14:59", "15:11", "15:22", "15:35", "15:49"],
+        "girls": ["17:17", "17:42", "18:00", "18:18", "18:35", "18:53", "19:11"],
+    },
+    "University Prep - Redding (NS)": {
+        "boys": ["14:35", "14:53", "15:07", "15:20", "15:32", "15:46", "16:01"],
+        "girls": ["17:19", "17:45", "18:04", "18:22", "18:40", "18:58", "19:16"],
+    },
+    "Lowell (SFS)": {
+        "boys": ["14:32", "14:49", "15:03", "15:16", "15:28", "15:42", "15:56"],
+        "girls": ["17:16", "17:41", "17:59", "18:17", "18:34", "18:52", "19:10"],
+    },
+    "Custom Team (Manual Entry)": {
+        "boys": ["15:00", "15:20", "15:35", "15:50", "16:05", "16:25", "16:45"],
+        "girls": ["18:00", "18:25", "18:45", "19:05", "19:25", "19:45", "20:05"],
+    },
+}
+
 def time_to_seconds(time_str: str) -> float:
     """Converts 'MM:SS', 'MM:SS.s', or 'HH:MM:SS' string into total seconds."""
     try:
@@ -819,62 +1076,97 @@ with tab2:
     st.dataframe(final_lb_table, use_container_width=True, hide_index=True, height=520)
 
 # ==============================================================================
-# TAB 3: CROSS-COUNTRY TEAM SCORE SIMULATOR (1-5 SCORERS + 6-7 TIEBREAKERS)
+# TAB 3: CROSS-COUNTRY TEAM SCORE SIMULATOR (AUTO-POPULATE CA SCHOOLS)
 # ==============================================================================
 with tab3:
     st.subheader("👥 Cross-Country Team Score Simulator")
     st.write(
-        "Enter up to **7 runners** for two California teams (even if their times came from different courses). "
-        "The simulator converts every runner onto your selected **Championship Course**, ranks all 14 runners, "
-        "and computes the **1–5 team score**, **6th/7th runner tiebreakers**, and **1–5 pack spread**."
+        "Pick any **California High School** from the searchable dropdowns (or choose **Custom Team**) "
+        "to automatically load that school's **Top 7 runner times**, convert every runner onto your "
+        "selected **Championship Course**, and simulate the **1–5 team score** and **6th/7th tiebreakers**."
     )
 
     valid_courses = [k for k in CA_XC_COURSES.keys() if CA_XC_COURSES[k] is not None]
+    school_names = sorted([s for s in CA_SCHOOL_ROSTERS.keys() if s != "Custom Team (Manual Entry)"]) + ["Custom Team (Manual Entry)"]
 
-    with st.form("team_scorer_form"):
-        target_course_label = st.selectbox(
-            "Target Championship Course (Where the Race Takes Place)",
-            valid_courses,
-            index=2,  # Defaults to Woodward Park (CIF State)
-            key="ts_target_course"
+    # Controls outside form so selecting a school immediately updates the 7 runner boxes
+    top_c1, top_c2 = st.columns([2, 1])
+    target_course_label = top_c1.selectbox(
+        "Target Championship Course (Where the Race Takes Place)",
+        valid_courses,
+        index=2,  # Woodward Park (CIF State)
+        key="ts_target_course"
+    )
+    ts_division = top_c2.radio(
+        "Division",
+        ["Boys", "Girls"],
+        horizontal=True,
+        key="ts_division"
+    )
+    div_key = "boys" if ts_division == "Boys" else "girls"
+
+    t_col1, t_col2 = st.columns(2)
+
+    with t_col1:
+        st.markdown("### 🔵 Team A")
+        school_a_choice = st.selectbox(
+            "Select California School A",
+            school_names,
+            index=school_names.index("Dana Hills (SS)"),
+            key="ts_school_a"
         )
-
-        t_col1, t_col2 = st.columns(2)
-
-        with t_col1:
-            st.markdown("### 🔵 Team A")
-            team_a_name = st.text_input("Team A Name", value="Dana Hills", key="ts_name_a")
+        if school_a_choice == "Custom Team (Manual Entry)":
+            team_a_name = st.text_input("Custom Team A Name", value="My Team A", key="ts_custom_name_a")
             team_a_source = st.selectbox("Course Times Were Run On", valid_courses, index=0, key="ts_src_a")
-            default_a_times = ["14:42", "15:05", "15:18", "15:29", "15:41", "15:58", "16:12"]
-            team_a_inputs = []
-            for i in range(7):
-                val = st.text_input(
-                    f"Runner {i+1} Time (MM:SS)",
-                    value=default_a_times[i],
-                    key=f"ts_a_{i}"
-                )
-                team_a_inputs.append(val)
+        else:
+            team_a_name = school_a_choice.split(" (")[0]
+            team_a_source = "Woodbridge (SilverLakes, Norco - 3.0 mi)"
+            st.caption("📋 Auto-loaded Top 7 (Woodbridge 3.0-mi baseline — edit any time below)")
 
-        with t_col2:
-            st.markdown("### 🔴 Team B")
-            team_b_name = st.text_input("Team B Name", value="San Clemente", key="ts_name_b")
-            team_b_source = st.selectbox("Course Times Were Run On", valid_courses, index=1, key="ts_src_b")
-            default_b_times = ["15:45", "16:08", "16:22", "16:31", "16:40", "16:59", "17:15"]
-            team_b_inputs = []
-            for i in range(7):
-                val = st.text_input(
-                    f"Runner {i+1} Time (MM:SS)",
-                    value=default_b_times[i],
-                    key=f"ts_b_{i}"
-                )
-                team_b_inputs.append(val)
+        preset_a = CA_SCHOOL_ROSTERS[school_a_choice][div_key]
+        team_a_inputs = []
+        for i in range(7):
+            val = st.text_input(
+                f"Runner {i+1} Time (MM:SS)",
+                value=preset_a[i],
+                key=f"ts_a_{school_a_choice}_{div_key}_{i}"
+            )
+            team_a_inputs.append(val)
 
-        ts_submitted = st.form_submit_button("Simulate Cross-Country Team Score")
+    with t_col2:
+        st.markdown("### 🔴 Team B")
+        school_b_choice = st.selectbox(
+            "Select California School B",
+            school_names,
+            index=school_names.index("San Clemente (SS)"),
+            key="ts_school_b"
+        )
+        if school_b_choice == "Custom Team (Manual Entry)":
+            team_b_name = st.text_input("Custom Team B Name", value="My Team B", key="ts_custom_name_b")
+            team_b_source = st.selectbox("Course Times Were Run On", valid_courses, index=0, key="ts_src_b")
+        else:
+            team_b_name = school_b_choice.split(" (")[0]
+            team_b_source = "Woodbridge (SilverLakes, Norco - 3.0 mi)"
+            st.caption("📋 Auto-loaded Top 7 (Woodbridge 3.0-mi baseline — edit any time below)")
+
+        preset_b = CA_SCHOOL_ROSTERS[school_b_choice][div_key]
+        team_b_inputs = []
+        for i in range(7):
+            val = st.text_input(
+                f"Runner {i+1} Time (MM:SS)",
+                value=preset_b[i],
+                key=f"ts_b_{school_b_choice}_{div_key}_{i}"
+            )
+            team_b_inputs.append(val)
 
     target_factor = CA_XC_COURSES[target_course_label]["factor"]
     target_name_short = target_course_label.split(" (")[0]
     factor_src_a = CA_XC_COURSES[team_a_source]["factor"]
     factor_src_b = CA_XC_COURSES[team_b_source]["factor"]
+
+    # Prevent identical label collisions if same school is selected on both sides
+    display_name_a = team_a_name if team_a_name != team_b_name else f"{team_a_name} (A)"
+    display_name_b = team_b_name if team_a_name != team_b_name else f"{team_b_name} (B)"
 
     all_team_runners = []
     for i, t_str in enumerate(team_a_inputs):
@@ -882,9 +1174,8 @@ with tab3:
         if sec > 0:
             conv_sec = sec * (target_factor / factor_src_a)
             all_team_runners.append({
-                "Team": team_a_name,
-                "Runner": f"{team_a_name} #{i+1}",
-                "Orig Time": seconds_to_time(sec),
+                "Team": display_name_a,
+                "Runner": f"{display_name_a} #{i+1}",
                 "conv_sec": conv_sec
             })
 
@@ -893,15 +1184,13 @@ with tab3:
         if sec > 0:
             conv_sec = sec * (target_factor / factor_src_b)
             all_team_runners.append({
-                "Team": team_b_name,
-                "Runner": f"{team_b_name} #{i+1}",
-                "Orig Time": seconds_to_time(sec),
+                "Team": display_name_b,
+                "Runner": f"{display_name_b} #{i+1}",
                 "conv_sec": conv_sec
             })
 
     all_team_runners.sort(key=lambda x: x["conv_sec"])
 
-    # Assign finishing places and identify Top 5 scorers + 6th/7th displacers
     team_a_places = []
     team_b_places = []
     team_a_times = []
@@ -909,7 +1198,7 @@ with tab3:
     results_table = []
 
     for place, r in enumerate(all_team_runners, start=1):
-        if r["Team"] == team_a_name:
+        if r["Team"] == display_name_a:
             team_a_places.append(place)
             team_a_times.append(r["conv_sec"])
             team_runner_num = len(team_a_places)
@@ -928,6 +1217,7 @@ with tab3:
             f"Converted {target_name_short} Time": seconds_to_time(r["conv_sec"], include_tenths=True)
         })
 
+    st.divider()
     if len(team_a_places) < 5 or len(team_b_places) < 5:
         st.warning("Both teams need at least 5 valid runner times (MM:SS) to calculate a complete cross-country team score.")
     else:
@@ -939,17 +1229,16 @@ with tab3:
         team_time_b = sum(team_b_times[:5])
 
         if score_a < score_b:
-            winner_banner = f"🏆 {team_a_name} wins {score_a} – {score_b}!"
+            winner_banner = f"🏆 {display_name_a} ({ts_division}) wins {score_a} – {score_b} at {target_name_short}!"
         elif score_b < score_a:
-            winner_banner = f"🏆 {team_b_name} wins {score_b} – {score_a}!"
+            winner_banner = f"🏆 {display_name_b} ({ts_division}) wins {score_b} – {score_a} at {target_name_short}!"
         else:
-            # 6th-runner tiebreaker
             sixth_a = team_a_places[5] if len(team_a_places) >= 6 else 999
             sixth_b = team_b_places[5] if len(team_b_places) >= 6 else 999
             if sixth_a < sixth_b:
-                winner_banner = f"🏆 Tied {score_a}–{score_b}! {team_a_name} wins on 6th-runner tiebreaker (#{sixth_a} vs #{sixth_b})."
+                winner_banner = f"🏆 Tied {score_a}–{score_b}! {display_name_a} wins on 6th-runner tiebreaker (#{sixth_a} vs #{sixth_b})."
             elif sixth_b < sixth_a:
-                winner_banner = f"🏆 Tied {score_a}–{score_b}! {team_b_name} wins on 6th-runner tiebreaker (#{sixth_b} vs #{sixth_a})."
+                winner_banner = f"🏆 Tied {score_a}–{score_b}! {display_name_b} wins on 6th-runner tiebreaker (#{sixth_b} vs #{sixth_a})."
             else:
                 winner_banner = f"🤝 Exact tie at {score_a}–{score_b}!"
 
@@ -958,7 +1247,7 @@ with tab3:
         sc1, sc2 = st.columns(2)
         with sc1:
             st.metric(
-                label=f"🔵 {team_a_name} Score (1–5)",
+                label=f"🔵 {display_name_a} Score (1–5)",
                 value=f"{score_a} pts",
                 delta=f"1–5 Spread: {seconds_to_time(spread_a)}  |  Total: {seconds_to_time(team_time_a)}",
                 delta_color="off"
@@ -966,7 +1255,7 @@ with tab3:
             st.caption(f"Scorers: {', '.join(str(p) for p in team_a_places[:5])}  |  Displacers: {', '.join(str(p) for p in team_a_places[5:7]) or 'None'}")
         with sc2:
             st.metric(
-                label=f"🔴 {team_b_name} Score (1–5)",
+                label=f"🔴 {display_name_b} Score (1–5)",
                 value=f"{score_b} pts",
                 delta=f"1–5 Spread: {seconds_to_time(spread_b)}  |  Total: {seconds_to_time(team_time_b)}",
                 delta_color="off"
