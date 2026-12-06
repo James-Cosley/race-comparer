@@ -51,6 +51,33 @@ def custom_distance_input(prefix: str) -> tuple[float, str]:
         
     return dist_km, label
 
+def calculate_strategy_split_time(
+    start_km: float,
+    end_km: float,
+    total_dist_km: float,
+    total_time_sec: float,
+    strategy: str,
+    shift_pct: float
+) -> float:
+    """
+    Calculates exact split time using a linear pace ramp so all splits
+    sum precisely to total_time_sec.
+    """
+    avg_pace = total_time_sec / total_dist_km
+    split_dist = end_km - start_km
+    midpoint_ratio = ((start_km + end_km) / 2.0) / total_dist_km
+
+    if strategy == "Even Splits":
+        multiplier = 1.0
+    elif strategy == "Negative Splits (Faster 2nd Half)":
+        # Starts slower (+shift_pct) and finishes faster (-shift_pct)
+        multiplier = 1.0 + shift_pct * (1.0 - 2.0 * midpoint_ratio)
+    else:  # Positive Splits (Faster 1st Half)
+        # Starts faster (-shift_pct) and fades slightly (+shift_pct)
+        multiplier = 1.0 - shift_pct * (1.0 - 2.0 * midpoint_ratio)
+
+    return split_dist * avg_pace * multiplier
+
 # --- Page Setup ---
 st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
 st.title("🏃 Running Race Equivalency Comparer")
@@ -126,96 +153,3 @@ else:
         )
 
     with res_col2:
-        st.metric(
-            label=f"Equivalent {race2_label}",
-            value=seconds_to_time(predicted_sec),
-            delta=f"{seconds_to_time(pace2_mi)} /mi  |  {seconds_to_time(pace2_km)} /km",
-            delta_color="normal"
-        )
-
-    # --- Lap & Split Calculator ---
-    st.divider()
-    st.subheader(f"⏱️ Lap & Split Calculator ({race2_label})")
-
-    split_col1, split_col2 = st.columns([2, 1])
-    split_choice = split_col1.selectbox(
-        "Choose Split Interval",
-        list(SPLIT_INTERVALS.keys()),
-        index=0
-    )
-
-    interval_km = SPLIT_INTERVALS[split_choice]
-    sec_per_km = predicted_sec / dist2_km
-    split_duration_sec = sec_per_km * interval_km
-    total_laps = dist2_km / interval_km
-
-    split_col2.metric(
-        label=f"Target {split_choice}",
-        value=seconds_to_time(split_duration_sec, include_tenths=(interval_km < 1.0)),
-        delta=f"{total_laps:.2f} total splits",
-        delta_color="off"
-    )
-
-    # Generate cumulative split breakdown table
-    splits_table = []
-    num_full_splits = int(math.floor(dist2_km / interval_km + 1e-9))
-
-    for i in range(1, num_full_splits + 1):
-        cum_dist_km = i * interval_km
-        cum_time_sec = i * split_duration_sec
-
-        if split_choice == "400m Track Lap":
-            dist_label = f"{int(round(cum_dist_km * 1000))}m"
-        elif split_choice == "1 Kilometer":
-            dist_label = f"{i} km"
-        else:
-            dist_label = f"{i} mi"
-
-        splits_table.append({
-            "Split #": str(i),
-            "Distance": dist_label,
-            "Split Time": seconds_to_time(split_duration_sec, include_tenths=(interval_km < 1.0)),
-            "Cumulative Time": seconds_to_time(cum_time_sec)
-        })
-
-    # Add remainder split if the race doesn't divide evenly (e.g. 5K = 12.5 laps of 400m)
-    remainder_km = dist2_km - (num_full_splits * interval_km)
-    if remainder_km > 0.005:
-        rem_time_sec = remainder_km * sec_per_km
-        if split_choice == "400m Track Lap":
-            rem_dist_label = f"{int(round(dist2_km * 1000))}m (Finish)"
-        elif split_choice == "1 Kilometer":
-            rem_dist_label = f"{dist2_km:.2f} km (Finish)"
-        else:
-            rem_dist_label = f"{dist2_km * 0.621371:.2f} mi (Finish)"
-
-        splits_table.append({
-            "Split #": "Final",
-            "Distance": rem_dist_label,
-            "Split Time": seconds_to_time(rem_time_sec, include_tenths=True),
-            "Cumulative Time": seconds_to_time(predicted_sec)
-        })
-
-    with st.expander("View Full Lap-by-Lap Pacing Chart", expanded=True):
-        st.dataframe(splits_table, use_container_width=True, hide_index=True)
-
-    # --- Full Equivalency Table Across All Standard Distances ---
-    st.divider()
-    st.subheader("📋 Full Distance Breakdown")
-    st.caption("Your equivalent times and paces across all standard race distances:")
-
-    table_data = []
-    for name, dist in RACES.items():
-        if dist is not None:
-            eq_sec = time1_sec * ((dist / dist1_km) ** fatigue_factor)
-            eq_pace_mi = eq_sec / (dist * 0.621371)
-            eq_pace_km = eq_sec / dist
-            table_data.append({
-                "Race": name,
-                "Distance": f"{dist:.2f} km",
-                "Equivalent Time": seconds_to_time(eq_sec),
-                "Pace (/mi)": seconds_to_time(eq_pace_mi),
-                "Pace (/km)": seconds_to_time(eq_pace_km)
-            })
-
-    st.dataframe(table_data, use_container_width=True, hide_index=True)
