@@ -7,7 +7,7 @@ RACES = {
     "10K": 10.0,
     "Half Marathon": 21.0975,
     "Marathon": 42.195,
-    "Custom Distance (km)": None
+    "Custom Distance": None
 }
 
 def seconds_to_time(seconds: float) -> str:
@@ -20,10 +20,26 @@ def seconds_to_time(seconds: float) -> str:
         return f"{hours}:{minutes:02d}:{secs:02d}"
     return f"{minutes}:{secs:02d}"
 
+def custom_distance_input(prefix: str) -> tuple[float, str]:
+    """Displays unit selector (Meters/Miles) and distance input, returning (dist_km, label)."""
+    u_col1, u_col2 = st.columns([1, 1])
+    unit = u_col1.selectbox("Unit", ["Meters", "Miles"], key=f"{prefix}_unit")
+    
+    if unit == "Meters":
+        val = u_col2.number_input("How many meters?", min_value=1.0, value=800.0, step=100.0, key=f"{prefix}_val")
+        dist_km = val / 1000.0
+        label = f"{val:g}m"
+    else:
+        val = u_col2.number_input("How many miles?", min_value=0.01, value=3.0, step=0.5, key=f"{prefix}_val")
+        dist_km = val * 1.60934
+        label = f"{val:g} mi"
+        
+    return dist_km, label
+
 # --- Page Setup ---
 st.set_page_config(page_title="Race Time Comparer", page_icon="🏃", layout="centered")
 st.title("🏃 Running Race Equivalency Comparer")
-st.write("Enter a race you finished and your time to see your equivalent performance across other distances.")
+st.write("Enter a race or distance you finished and your time to see your equivalent performance across other distances.")
 
 st.divider()
 
@@ -33,9 +49,9 @@ col1, col2 = st.columns(2)
 with col1:
     st.subheader("1. Your Completed Race")
     race1_choice = st.selectbox("Select Race", list(RACES.keys()), index=1, key="r1")
-    if race1_choice == "Custom Distance (km)":
-        dist1_km = st.number_input("Distance (km)", min_value=0.1, value=8.0, step=0.5, key="d1")
-        race1_label = f"{dist1_km:g}K"
+    
+    if race1_choice == "Custom Distance":
+        dist1_km, race1_label = custom_distance_input("r1")
     else:
         dist1_km = RACES[race1_choice]
         race1_label = race1_choice
@@ -49,9 +65,9 @@ with col1:
 with col2:
     st.subheader("2. Target Race")
     race2_choice = st.selectbox("Compare To", list(RACES.keys()), index=3, key="r2")
-    if race2_choice == "Custom Distance (km)":
-        dist2_km = st.number_input("Distance (km)", min_value=0.1, value=15.0, step=0.5, key="d2")
-        race2_label = f"{dist2_km:g}K"
+    
+    if race2_choice == "Custom Distance":
+        dist2_km, race2_label = custom_distance_input("r2")
     else:
         dist2_km = RACES[race2_choice]
         race2_label = race2_choice
