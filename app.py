@@ -71,10 +71,8 @@ def calculate_strategy_split_time(
     if strategy == "Even Splits":
         multiplier = 1.0
     elif strategy == "Negative Splits (Faster 2nd Half)":
-        # Starts slower (+shift_pct) and finishes faster (-shift_pct)
         multiplier = 1.0 + shift_pct * (1.0 - 2.0 * midpoint_ratio)
-    else:  # Positive Splits (Faster 1st Half)
-        # Starts faster (-shift_pct) and fades slightly (+shift_pct)
+    else:
         multiplier = 1.0 - shift_pct * (1.0 - 2.0 * midpoint_ratio)
 
     return split_dist * avg_pace * multiplier
@@ -132,10 +130,8 @@ time1_sec = (hours * 3600) + (minutes * 60) + seconds
 if time1_sec <= 0:
     st.warning("Please enter a valid finish time greater than 0 seconds.")
 else:
-    # Riegel's Formula: T2 = T1 * (D2 / D1)^fatigue_factor
     predicted_sec = time1_sec * ((dist2_km / dist1_km) ** fatigue_factor)
 
-    # Calculate per-mile and per-kilometer paces
     pace1_mi = time1_sec / (dist1_km * 0.621371)
     pace1_km = time1_sec / dist1_km
 
@@ -197,7 +193,6 @@ else:
     interval_km = SPLIT_INTERVALS[split_choice]
     total_laps = dist2_km / interval_km
 
-    # Halfway split comparison metrics
     first_half_sec = calculate_strategy_split_time(0.0, dist2_km / 2.0, dist2_km, predicted_sec, strategy_choice, shift_pct)
     second_half_sec = predicted_sec - first_half_sec
 
@@ -206,7 +201,6 @@ else:
     m_col2.metric("2nd Half Split", seconds_to_time(second_half_sec))
     m_col3.metric("Total Splits", f"{total_laps:.2f}")
 
-    # Generate cumulative split breakdown table & chart data
     splits_table = []
     chart_rows = []
     num_full_splits = int(math.floor(dist2_km / interval_km + 1e-9))
@@ -241,7 +235,6 @@ else:
             "Split Duration (sec)": round(split_sec, 1)
         })
 
-    # Add remainder split if the race doesn't divide evenly
     start_rem_km = num_full_splits * interval_km
     remainder_km = dist2_km - start_rem_km
     if remainder_km > 0.005:
@@ -264,6 +257,11 @@ else:
     if chart_rows:
         st.write(f"**📈 Split Time Progression ({strategy_choice})**")
         chart_df = pd.DataFrame(chart_rows)
+        chart_df["Split"] = pd.Categorical(
+            chart_df["Split"],
+            categories=chart_df["Split"].tolist(),
+            ordered=True
+        )
         st.bar_chart(
             chart_df,
             x="Split",
@@ -306,6 +304,11 @@ else:
 
     st.write("**📊 Equivalent Pace Comparison (Decimal Minutes)**")
     pace_chart_df = pd.DataFrame(pace_chart_rows)
+    pace_chart_df["Race"] = pd.Categorical(
+        pace_chart_df["Race"],
+        categories=pace_chart_df["Race"].tolist(),
+        ordered=True
+    )
     st.bar_chart(
         pace_chart_df,
         x="Race",
